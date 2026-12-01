@@ -1,0 +1,139 @@
+import React from 'react';
+import { Link } from 'react-router-dom';
+import { MapPin, Calendar, Clock, Star, Users, ArrowRight } from 'lucide-react';
+
+export default function ExcursionCard({ excursion }) {
+  const getTypeBadge = (type) => {
+    switch (type) {
+      case 'randonnee':
+        return <span className="bg-emerald-600 text-white text-[11px] font-bold px-2.5 py-0.5 rounded-full uppercase tracking-wider">🥾 Randonnée</span>;
+      case 'visite':
+        return <span className="bg-indigo-600 text-white text-[11px] font-bold px-2.5 py-0.5 rounded-full uppercase tracking-wider">🏛️ Visite</span>;
+      case 'picnic':
+        return <span className="bg-amber-600 text-white text-[11px] font-bold px-2.5 py-0.5 rounded-full uppercase tracking-wider">🧺 Pique-nique</span>;
+      default:
+        return <span className="bg-slate-600 text-white text-[11px] font-bold px-2.5 py-0.5 rounded-full uppercase tracking-wider">{type}</span>;
+    }
+  };
+
+  const getDifficultyBadge = (difficulte) => {
+    switch (difficulte) {
+      case 'facile':
+        return <span className="bg-emerald-100 text-emerald-800 text-xs px-2 py-0.5 rounded-md font-semibold">Facile</span>;
+      case 'moyen':
+        return <span className="bg-amber-100 text-amber-800 text-xs px-2 py-0.5 rounded-md font-semibold">Moyen</span>;
+      case 'difficile':
+        return <span className="bg-rose-100 text-rose-800 text-xs px-2 py-0.5 rounded-md font-semibold">Difficile</span>;
+      default:
+        return null;
+    }
+  };
+
+  const formatDuration = (mins) => {
+    if (!mins) return '';
+    const h = Math.floor(mins / 60);
+    const m = mins % 60;
+    return m > 0 ? `${h}h${m}` : `${h}h`;
+  };
+
+  const formattedDate = excursion.date_excursion
+    ? new Date(excursion.date_excursion).toLocaleDateString('fr-FR', {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric'
+      })
+    : '';
+
+  const placesRestantes = excursion.places_restantes ?? excursion.nb_places_restantes ?? 0;
+  const isComplet = placesRestantes <= 0;
+
+  return (
+    <div className="bg-white rounded-2xl overflow-hidden border border-slate-200/80 shadow-xs hover:shadow-xl hover:-translate-y-1 transition-all duration-300 flex flex-col group">
+      {/* Image container */}
+      <div className="relative h-48 sm:h-52 overflow-hidden bg-slate-100">
+        <img
+          src={excursion.photo || 'https://images.unsplash.com/photo-1551632811-561732d1e306?auto=format&fit=crop&w=800&q=80'}
+          alt={excursion.titre}
+          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+          loading="lazy"
+        />
+        <div className="absolute inset-0 bg-gradient-to-t from-slate-900/60 via-transparent to-black/20" />
+
+        {/* Top Badges */}
+        <div className="absolute top-3 left-3 flex items-center gap-1.5">
+          {getTypeBadge(excursion.type)}
+        </div>
+
+        <div className="absolute top-3 right-3">
+          {getDifficultyBadge(excursion.difficulte)}
+        </div>
+
+        {/* Bottom Image Info: Location & Places */}
+        <div className="absolute bottom-3 left-3 right-3 flex items-center justify-between text-white text-xs">
+          <div className="flex items-center gap-1 font-medium bg-black/40 backdrop-blur-xs px-2 py-1 rounded-lg">
+            <MapPin className="w-3.5 h-3.5 text-brand-300 shrink-0" />
+            <span className="truncate max-w-[140px]">{excursion.lieu}</span>
+          </div>
+
+          <div className={`px-2 py-1 rounded-lg font-bold backdrop-blur-xs flex items-center gap-1 ${
+            isComplet ? 'bg-red-500/90 text-white' : placesRestantes <= 5 ? 'bg-amber-500/90 text-white' : 'bg-black/40 text-brand-200'
+          }`}>
+            <Users className="w-3.5 h-3.5" />
+            <span>{isComplet ? 'Complet' : `${placesRestantes} places`}</span>
+          </div>
+        </div>
+      </div>
+
+      {/* Content body */}
+      <div className="p-4 sm:p-5 flex-1 flex flex-col justify-between">
+        <div>
+          {/* Date & Duration */}
+          <div className="flex items-center gap-3 text-xs text-slate-500 mb-2">
+            <span className="flex items-center gap-1">
+              <Calendar className="w-3.5 h-3.5 text-slate-400" />
+              {formattedDate}
+            </span>
+            <span className="flex items-center gap-1">
+              <Clock className="w-3.5 h-3.5 text-slate-400" />
+              {excursion.heure_debut || '08:00'} ({formatDuration(excursion.duree_minutes)})
+            </span>
+          </div>
+
+          {/* Title */}
+          <h3 className="font-bold text-slate-900 text-base leading-snug group-hover:text-brand-600 transition-colors line-clamp-2 mb-2">
+            {excursion.titre}
+          </h3>
+
+          {/* Organizer name and rating */}
+          <div className="flex items-center justify-between text-xs text-slate-500 mb-3">
+            <span className="truncate max-w-[180px] font-medium text-slate-600">
+              Par {excursion.organisateur || 'Guide certifié'}
+            </span>
+            <div className="flex items-center gap-1 text-amber-500 font-bold shrink-0">
+              <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
+              <span>{excursion.note_moyenne ? Number(excursion.note_moyenne).toFixed(1) : '5.0'}</span>
+            </div>
+          </div>
+        </div>
+
+        {/* Footer price & CTA */}
+        <div className="pt-3 border-t border-slate-100 flex items-center justify-between mt-2">
+          <div>
+            <span className="text-[10px] text-slate-400 uppercase font-semibold block">Prix / pers.</span>
+            <span className="text-lg font-black text-slate-900">
+              {Number(excursion.prix).toLocaleString('fr-FR')} <span className="text-xs font-semibold text-brand-700">FCFA</span>
+            </span>
+          </div>
+
+          <Link
+            to={`/excursions/${excursion.id || excursion.excursion_id}`}
+            className="inline-flex items-center gap-1.5 bg-brand-50 hover:bg-brand-600 text-brand-700 hover:text-white font-semibold text-xs px-3.5 py-2 rounded-xl transition-all duration-200"
+          >
+            <span>Détails</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </Link>
+        </div>
+      </div>
+    </div>
+  );
+}

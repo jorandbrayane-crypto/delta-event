@@ -1,0 +1,347 @@
+const nodemailer = require('nodemailer');
+
+let cachedTestTransporter = null;
+
+const getEtherealTransporter = async () => {
+  if (!cachedTestTransporter) {
+    const testAccount = await nodemailer.createTestAccount();
+    cachedTestTransporter = nodemailer.createTransport({
+      host: 'smtp.ethereal.email',
+      port: 587,
+      secure: false,
+      auth: {
+        user: testAccount.user,
+        pass: testAccount.pass
+      }
+    });
+  }
+  return cachedTestTransporter;
+};
+
+/**
+ * Retourne un transporteur Nodemailer :
+ * - SMTP réel si SMTP_USER et SMTP_PASS sont renseignés dans .env
+ * - Compte de test Ethereal (automatique et gratuit) sinon
+ */
+const getTransporter = async () => {
+  const hasRealSmtp = Boolean(process.env.SMTP_USER && process.env.SMTP_PASS);
+
+  if (hasRealSmtp) {
+    const transporter = nodemailer.createTransport({
+      host: process.env.SMTP_HOST || 'smtp.gmail.com',
+      port: parseInt(process.env.SMTP_PORT || '587', 10),
+      secure: process.env.SMTP_SECURE === 'true',
+      auth: {
+        user: process.env.SMTP_USER,
+        pass: process.env.SMTP_PASS
+      }
+    });
+    return { transporter, mode: 'smtp' };
+  }
+
+  return { transporter: await getEtherealTransporter(), mode: 'ethereal' };
+};
+
+const getFrontendUrl = () => (process.env.FRONTEND_URL || 'http://localhost:3000').replace(/\/$/, '');
+const getFromAddress = () => process.env.SMTP_FROM || process.env.SMTP_USER || 'Delta-Events <delta0events@gmail.com>';
+
+const wrapHtmlTemplate = ({ title, subtitle, bodyHtml, headerGradient = 'linear-gradient(135deg,#047857,#10b981)' }) => `
+<!DOCTYPE html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>${title} - Delta-Events</title>
+  </head>
+  <body style="margin:0;padding:0;background-color:#f8fafc;font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#1e293b;">
+    <table width="100%" cellpadding="0" cellspacing="0" style="padding:32px 16px;">
+      <tr>
+        <td align="center">
+          <table width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background-color:#ffffff;border-radius:20px;overflow:hidden;border:1px solid #e2e8f0;box-shadow:0 8px 24px rgba(15,23,42,0.06);">
+            <tr>
+              <td style="background:${headerGradient};padding:26px 32px;text-align:center;">
+                <h1 style="margin:0;color:#ffffff;font-size:24px;font-weight:800;letter-spacing:-0.5px;">🏕️ Delta-Events</h1>
+                <p style="margin:6px 0 0;color:#ecfdf5;font-size:13px;">${subtitle || "Plateforme d'Excursions & Randonnées Plein Air"}</p>
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:32px;">
+                ${bodyHtml}
+              </td>
+            </tr>
+            <tr>
+              <td style="background-color:#f8fafc;padding:16px 32px;text-align:center;border-top:1px solid #e2e8f0;">
+                <p style="margin:0;font-size:11px;color:#94a3b8;">
+                  © 2026 Delta-Events (delta0events@gmail.com) — Tous droits réservés.
+                </p>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>
+`;
+
+const dispatchEmail = async ({ to, subject, text, html, logTag = 'EMAIL', fallbackUrl = null }) => {
+  const mailPayload = {
+    from: getFromAddress(),
+    to,
+    subject,
+    text,
+    html
+  };
+
+  try {
+    const { transporter, mode } = await getTransporter();
+    const info = await transporter.sendMail(mailPayload);
+
+    const previewUrl = mode === 'ethereal' ? nodemailer.getTestMessageUrl(info) : null;
+    console.log(`[${logTag}] Envoyé à ${to} (mode: ${mode})`);
+    if (previewUrl) console.log(`[${logTag}] Aperçu Ethereal : ${previewUrl}`);
+    if (fallbackUrl) console.log(`[${logTag}] Lien direct : ${fallbackUrl}`);
+
+    return { sent: true, mode, previewUrl, fallbackUrl };
+  } catch (error) {
+    console.error(`[${logTag}] Échec SMTP vers ${to} :`, error.message);
+
+    // Si Gmail/SMTP échoue (ex: Mot de passe d'application Google requis), bascule automatique sur Ethereal
+    try {
+      const ethereal = await getEtherealTransporter();
+      const info = await ethereal.sendMail(mailPayload);
+      const previewUrl = nodemailer.getTestMessageUrl(info);
+      console.log(`[${logTag}] Bascule automatique Ethereal réussie : ${previewUrl}`);
+      if (fallbackUrl) console.log(`[${logTag}] Lien direct : ${fallbackUrl}`);
+      return {
+        sent: true,
+        mode: 'ethereal',
+        smtpError: error.message,
+        previewUrl,
+        fallbackUrl
+      };
+    } catch (etherealErr) {
+      if (fallbackUrl) console.log(`[${logTag}] Lien de secours : ${fallbackUrl}`);
+      return { sent: false, mode: 'fallback', error: error.message, previewUrl: null, fallbackUrl };
+    }
+  }
+};
+
+/**
+ * 1. Email de confirmation d'inscription (SF-01 / SF-02)
+ */
+const sendVerificationEmail = async ({ to, prenom, nom, token, code, role = 'utilisateur' }) => {
+  const verificationUrl = `${getFrontendUrl()}/verifier-email/${token}`;
+  const roleLabel = role === 'organisateur' ? 'Organisateur Partenaire' : 'Client';
+
+  const codeBlock = code
+    ? `
+    <div style="text-align:center;margin:24px 0;padding:20px;background-color:#ecfdf5;border:2px dashed #10b981;border-radius:16px;">
+      <p style="margin:0 0 8px;font-size:12px;font-weight:700;color:#065f46;text-transform:uppercase;letter-spacing:1px;">
+        Votre code de confirmation à 6 chiffres
+      </p>
+      <div style="font-size:34px;font-weight:900;letter-spacing:8px;color:#047857;font-family:'Courier New',Courier,monospace;">
+        ${code}
+      </div>
+      <p style="margin:8px 0 0;font-size:12px;color:#047857;">
+        Saisissez ce code directement sur le site <strong>Delta-Events</strong> (pratique si vous lisez cet email sur téléphone).
+      </p>
+    </div>
+    `
+    : '';
+
+  const bodyHtml = `
+    <h2 style="margin:0 0 12px;font-size:20px;color:#0f172a;">Bienvenue ${prenom} ${nom} !</h2>
+    <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#475569;">
+      Merci pour votre inscription en tant que <strong>${roleLabel}</strong> sur <strong>Delta-Events</strong>.
+      Pour activer votre compte, saisissez le code ci-dessous sur le site ou cliquez sur le bouton de confirmation :
+    </p>
+    ${codeBlock}
+    <div style="text-align:center;margin:24px 0;">
+      <a href="${verificationUrl}" style="display:inline-block;background-color:#059669;color:#ffffff;text-decoration:none;font-weight:700;font-size:14px;padding:14px 28px;border-radius:12px;">
+        Confirmer mon adresse email
+      </a>
+    </div>
+    <p style="margin:0 0 10px;font-size:12px;color:#64748b;">
+      Code et lien valables <strong>24 heures</strong> :
+    </p>
+    <p style="margin:0 0 16px;font-size:12px;word-break:break-all;background-color:#f1f5f9;padding:10px 12px;border-radius:8px;color:#0f766e;">
+      ${verificationUrl}
+    </p>
+  `;
+
+  const result = await dispatchEmail({
+    to,
+    subject: `Votre code Delta-Events : ${code || 'Confirmez votre inscription'} 🏕️`,
+    text: `Bonjour ${prenom} ${nom},\n\nVotre code de confirmation Delta-Events est : ${code || ''}\n\nOu confirmez via ce lien (valable 24h) :\n${verificationUrl}`,
+    html: wrapHtmlTemplate({ title: 'Confirmation d’inscription', bodyHtml }),
+    logTag: 'EMAIL-VERIFY',
+    fallbackUrl: verificationUrl
+  });
+
+  return { ...result, verificationUrl };
+};
+
+/**
+ * 2. Email de réinitialisation du mot de passe (SF-04)
+ */
+const sendPasswordResetEmail = async ({ to, prenom, nom, token }) => {
+  const resetUrl = `${getFrontendUrl()}/reinitialiser-mot-de-passe/${token}`;
+
+  const bodyHtml = `
+    <h2 style="margin:0 0 12px;font-size:20px;color:#0f172a;">Réinitialisation de votre mot de passe</h2>
+    <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#475569;">
+      Bonjour <strong>${prenom} ${nom}</strong>, vous avez demandé la réinitialisation du mot de passe de votre compte Delta-Events.
+      Cliquez sur le bouton ci-dessous pour choisir un nouveau mot de passe :
+    </p>
+    <div style="text-align:center;margin:28px 0;">
+      <a href="${resetUrl}" style="display:inline-block;background-color:#0f172a;color:#ffffff;text-decoration:none;font-weight:700;font-size:14px;padding:14px 28px;border-radius:12px;">
+        Choisir un nouveau mot de passe
+      </a>
+    </div>
+    <p style="margin:0 0 10px;font-size:12px;color:#64748b;">
+      Ce lien expire dans <strong>1 heure</strong>. Si vous n'êtes pas à l'origine de cette demande, ignorez simplement cet email.
+    </p>
+    <p style="margin:0;font-size:12px;word-break:break-all;background-color:#f1f5f9;padding:10px 12px;border-radius:8px;color:#334155;">
+      ${resetUrl}
+    </p>
+  `;
+
+  const result = await dispatchEmail({
+    to,
+    subject: 'Réinitialisation de votre mot de passe — Delta-Events 🔐',
+    text: `Bonjour ${prenom} ${nom},\n\nRéinitialisez votre mot de passe Delta-Events via ce lien (valable 1 heure) :\n${resetUrl}`,
+    html: wrapHtmlTemplate({
+      title: 'Réinitialisation mot de passe',
+      subtitle: 'Sécurité de votre compte',
+      bodyHtml,
+      headerGradient: 'linear-gradient(135deg,#0f172a,#334155)'
+    }),
+    logTag: 'EMAIL-RESET',
+    fallbackUrl: resetUrl
+  });
+
+  return { ...result, resetUrl };
+};
+
+/**
+ * 3. Email de confirmation de réservation (SF-13 / SF-18)
+ */
+const sendReservationConfirmationEmail = async ({ to, prenom, excursion, nbPlaces, montantTotal, reservationId }) => {
+  const dateStr = new Date(excursion.date_excursion).toLocaleDateString('fr-FR', {
+    weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'
+  });
+  const detailUrl = `${getFrontendUrl()}/mes-reservations`;
+
+  const bodyHtml = `
+    <h2 style="margin:0 0 12px;font-size:20px;color:#0f172a;">Réservation confirmée ! 🎉</h2>
+    <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#475569;">
+      Bonjour <strong>${prenom}</strong>, votre réservation <strong>#${reservationId}</strong> est confirmée.
+    </p>
+    <div style="background-color:#f8fafc;border:1px solid #e2e8f0;border-radius:14px;padding:18px;margin-bottom:20px;font-size:13px;line-height:1.7;">
+      <div><strong>Excursion :</strong> ${excursion.titre}</div>
+      <div><strong>Lieu :</strong> ${excursion.lieu}</div>
+      <div><strong>Date &amp; Heure :</strong> ${dateStr} à ${excursion.heure_debut}</div>
+      <div><strong>Places réservées :</strong> ${nbPlaces}</div>
+      <div><strong>Montant total :</strong> <span style="color:#059669;font-weight:700;">${Number(montantTotal).toLocaleString('fr-FR')} FCFA</span></div>
+    </div>
+    <div style="text-align:center;">
+      <a href="${detailUrl}" style="display:inline-block;background-color:#059669;color:#ffffff;text-decoration:none;font-weight:700;font-size:14px;padding:12px 24px;border-radius:12px;">
+        Voir mes réservations
+      </a>
+    </div>
+  `;
+
+  return dispatchEmail({
+    to,
+    subject: `Confirmation de réservation : ${excursion.titre} ✅`,
+    text: `Bonjour ${prenom}, votre réservation #${reservationId} pour "${excursion.titre}" (${nbPlaces} place(s), ${montantTotal} FCFA) le ${dateStr} à ${excursion.heure_debut} est confirmée.`,
+    html: wrapHtmlTemplate({ title: 'Confirmation de réservation', bodyHtml }),
+    logTag: 'EMAIL-BOOKING'
+  });
+};
+
+/**
+ * 4. Email d'annulation d'excursion par l'organisateur (SF-08 / SF-18)
+ */
+const sendExcursionCancelledEmail = async ({ to, prenom, excursion }) => {
+  const dateStr = new Date(excursion.date_excursion).toLocaleDateString('fr-FR', {
+    day: 'numeric', month: 'long', year: 'numeric'
+  });
+
+  const bodyHtml = `
+    <h2 style="margin:0 0 12px;font-size:20px;color:#b91c1c;">Excursion annulée par l'organisateur</h2>
+    <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#475569;">
+      Bonjour <strong>${prenom}</strong>, nous sommes désolés de vous informer que l'excursion suivante a été annulée :
+    </p>
+    <div style="background-color:#fef2f2;border:1px solid #fecaca;border-radius:14px;padding:18px;margin-bottom:20px;font-size:13px;line-height:1.7;color:#7f1d1d;">
+      <div><strong>Excursion :</strong> ${excursion.titre}</div>
+      <div><strong>Date prévue :</strong> ${dateStr} à ${excursion.heure_debut}</div>
+      <div><strong>Lieu :</strong> ${excursion.lieu}</div>
+    </div>
+    <p style="margin:0;font-size:13px;color:#64748b;">
+      Votre réservation a automatiquement été annulée. N'hésitez pas à découvrir nos autres sorties disponibles sur Delta-Events.
+    </p>
+  `;
+
+  return dispatchEmail({
+    to,
+    subject: `Annulation de l'excursion : ${excursion.titre}`,
+    text: `Bonjour ${prenom}, l'excursion "${excursion.titre}" prévue le ${dateStr} à ${excursion.lieu} a été annulée par l'organisateur.`,
+    html: wrapHtmlTemplate({
+      title: 'Annulation d’excursion',
+      bodyHtml,
+      headerGradient: 'linear-gradient(135deg,#991b1b,#dc2626)'
+    }),
+    logTag: 'EMAIL-CANCEL'
+  });
+};
+
+/**
+ * 5. Email de rappel J-1 avant l'excursion (SF-18)
+ */
+const sendExcursionReminderEmail = async ({ to, prenom, excursion, nbPlaces }) => {
+  const dateStr = new Date(excursion.date_excursion).toLocaleDateString('fr-FR', {
+    weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'
+  });
+  const detailUrl = `${getFrontendUrl()}/excursions/${excursion.id}`;
+
+  const bodyHtml = `
+    <h2 style="margin:0 0 12px;font-size:20px;color:#0f172a;">Rappel J-1 : votre sortie a lieu demain ! ⏰</h2>
+    <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#475569;">
+      Bonjour <strong>${prenom}</strong>, préparez vos affaires ! Votre excursion est prévue pour demain :
+    </p>
+    <div style="background-color:#fffbeb;border:1px solid #fde68a;border-radius:14px;padding:18px;margin-bottom:20px;font-size:13px;line-height:1.7;color:#78350f;">
+      <div><strong>Excursion :</strong> ${excursion.titre}</div>
+      <div><strong>Date &amp; Heure de départ :</strong> ${dateStr} à ${excursion.heure_debut}</div>
+      <div><strong>Lieu :</strong> ${excursion.lieu}</div>
+      <div><strong>Nombre de places :</strong> ${nbPlaces}</div>
+    </div>
+    <div style="text-align:center;">
+      <a href="${detailUrl}" style="display:inline-block;background-color:#d97706;color:#ffffff;text-decoration:none;font-weight:700;font-size:14px;padding:12px 24px;border-radius:12px;">
+        Revoir la fiche de l'excursion
+      </a>
+    </div>
+  `;
+
+  return dispatchEmail({
+    to,
+    subject: `Rappel J-1 : ${excursion.titre} demain à ${excursion.heure_debut} ⏰`,
+    text: `Bonjour ${prenom}, rappel J-1 : votre excursion "${excursion.titre}" a lieu demain (${dateStr}) à ${excursion.heure_debut} à ${excursion.lieu} (${nbPlaces} place(s)).`,
+    html: wrapHtmlTemplate({
+      title: 'Rappel J-1',
+      subtitle: 'Votre aventure approche !',
+      bodyHtml,
+      headerGradient: 'linear-gradient(135deg,#b45309,#f59e0b)'
+    }),
+    logTag: 'EMAIL-REMINDER'
+  });
+};
+
+module.exports = {
+  sendVerificationEmail,
+  sendPasswordResetEmail,
+  sendReservationConfirmationEmail,
+  sendExcursionCancelledEmail,
+  sendExcursionReminderEmail
+};

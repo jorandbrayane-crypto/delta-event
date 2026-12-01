@@ -1,0 +1,21 @@
+# Dépendances & builds
+node_modules/
+dist/
+
+# Variables d'environnement & secrets (NE JAMAIS PUBLIER .env !)
+.env
+.env.local
+.env.*.local
+backend/.env
+
+# Base de données locale SQLite, exports SQL privés & fichiers uploadés
+backend/prisma/*.db
+backend/prisma/*.db-journal
+backend/excursions_db_export_aiven.sql
+backend/uploads/*
+!backend/uploads/.gitkeep
+
+# Journaux & fichiers temporaires OS
+*.log
+.DS_Store
+Thumbs.db

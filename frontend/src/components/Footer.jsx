@@ -1,0 +1,78 @@
+import React from 'react';
+import { Heart, ShieldCheck, Mail, MapPin } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import DeltaLogo from './DeltaLogo';
+
+export default function Footer() {
+  return (
+    <footer className="bg-slate-900 text-slate-300 mt-20 border-t border-slate-800">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-8">
+
+          {/* Col 1: Brand */}
+          <div className="space-y-4 md:col-span-1">
+            <DeltaLogo dark size="sm" />
+            <p className="text-xs text-slate-400 leading-relaxed">
+              Plateforme web d'excursions, de randonnées guidées et de visites culturelles en plein air. Mise en relation directe entre passionnés et guides certifiés.
+            </p>
+          </div>
+
+          {/* Col 2: Navigation */}
+          <div>
+            <h4 className="text-xs font-bold uppercase tracking-wider text-white mb-3">Activités</h4>
+            <ul className="space-y-2 text-xs">
+              <li><Link to="/?type=randonnee" className="hover:text-brand-400 transition">Randonnées & Treks</Link></li>
+              <li><Link to="/?type=visite" className="hover:text-brand-400 transition">Visites Culturelles & Patrimoine</Link></li>
+              <li><Link to="/?type=picnic" className="hover:text-brand-400 transition">Pique-niques champêtres</Link></li>
+              <li><Link to="/organisateur" className="hover:text-brand-400 transition">Espace Pro Guides</Link></li>
+            </ul>
+          </div>
+
+          {/* Col 3: Nos Engagements */}
+          <div>
+            <h4 className="text-xs font-bold uppercase tracking-wider text-white mb-3">Nos Engagements</h4>
+            <ul className="space-y-1.5 text-xs text-slate-400">
+              <li>• Disponibilité vérifiée en temps réel</li>
+              <li>• Organisateurs & guides certifiés</li>
+              <li>• Avis authentiques après participation</li>
+              <li>• Rappels automatiques avant départ</li>
+              <li>• Annulation flexible avant date limite</li>
+            </ul>
+          </div>
+
+          {/* Col 4: Contact */}
+          <div>
+            <h4 className="text-xs font-bold uppercase tracking-wider text-white mb-3">Contact</h4>
+            <p className="text-xs text-slate-400 mb-3">
+              Une question sur une sortie ou un partenariat organisateur ? Contactez notre équipe.
+            </p>
+            <div className="text-xs text-slate-400 space-y-1.5">
+              <div className="flex items-center gap-1.5">
+                <ShieldCheck className="w-3.5 h-3.5 text-brand-400" />
+                <span>Plateforme vérifiée & sécurisée</span>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <Mail className="w-3.5 h-3.5 text-brand-400" />
+                <a href="mailto:delta0events@gmail.com" className="hover:text-brand-400 transition">
+                  delta0events@gmail.com
+                </a>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <MapPin className="w-3.5 h-3.5 text-brand-400" />
+                <span>Libreville - GABON</span>
+              </div>
+            </div>
+          </div>
+
+        </div>
+
+        <div className="mt-12 pt-6 border-t border-slate-800 flex flex-col sm:flex-row items-center justify-between text-xs text-slate-500 gap-4">
+          <p>© 2026 Delta-Events — Tous droits réservés.</p>
+          <p className="flex items-center gap-1">
+            Fait avec <Heart className="w-3 h-3 text-red-500 fill-red-500" /> pour les amoureux d'aventure
+          </p>
+        </div>
+      </div>
+    </footer>
+  );
+}

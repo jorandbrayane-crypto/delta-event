@@ -1,0 +1,13 @@
+{
+  "name": "projet-soutenance-excursions",
+  "version": "1.0.0",
+  "description": "Plateforme Web de Réservation d'Excursions & Randonnées - Projet Licence 3 Informatique",
+  "scripts": {
+    "start": "node start-dev.js",
+    "dev": "node start-dev.js",
+    "backend": "cd backend && npm run dev",
+    "frontend": "cd frontend && npm run dev",
+    "backend:test": "cd backend && node test-api.js",
+    "db:seed": "cd backend && node prisma/seed.js"
+  }
+}

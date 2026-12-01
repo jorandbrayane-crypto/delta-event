@@ -1,0 +1,372 @@
+import React, { useState, useEffect } from 'react';
+import { Search, MapPin, Calendar, Compass, ShieldCheck, Sparkles, RefreshCw, Star, CheckCircle2 } from 'lucide-react';
+import { fetchExcursions } from '../services/api';
+import ExcursionCard from '../components/ExcursionCard';
+import { Link, useSearchParams } from 'react-router-dom';
+
+export default function HomePage() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [excursions, setExcursions] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  // Search & filter states
+  const [lieu, setLieu] = useState('');
+  const [type, setType] = useState(searchParams.get('type') || 'tous');
+  const [difficulte, setDifficulte] = useState('tous');
+  const [date, setDate] = useState('');
+
+  useEffect(() => {
+    const urlType = searchParams.get('type');
+    if (urlType && ['randonnee', 'visite', 'picnic'].includes(urlType)) {
+      setType(urlType);
+    }
+  }, [searchParams]);
+
+  const loadExcursions = async (overrideFilters = null) => {
+    try {
+      setLoading(true);
+      setError('');
+      const filters = overrideFilters || { lieu, type, difficulte, date };
+      const data = await fetchExcursions(filters);
+      setExcursions(data.resultats || []);
+    } catch (err) {
+      console.error(err);
+      setError('Impossible de charger les excursions pour le moment.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadExcursions();
+  }, [type, difficulte]);
+
+  const handleSearchSubmit = (e) => {
+    e.preventDefault();
+    loadExcursions({ lieu, type, difficulte, date });
+  };
+
+  const resetFilters = () => {
+    setLieu('');
+    setType('tous');
+    setDifficulte('tous');
+    setDate('');
+    loadExcursions({ lieu: '', type: 'tous', difficulte: 'tous', date: '' });
+  };
+
+  return (
+    <div className="space-y-12 pb-16">
+      
+      {/* HERO SECTION — BANIÈRE CINÉMATIQUE DELTA-EVENTS */}
+      <section className="relative overflow-hidden bg-slate-950 text-white shadow-2xl">
+        {/* Photographie plein cadre haute résolution */}
+        <img
+          src="/hero-banner.jpg"
+          alt="Randonneurs surplombant des montagnes tropicales et une cascade au lever du soleil"
+          className="absolute inset-0 w-full h-full object-cover object-center scale-[1.01]"
+        />
+
+        {/* Dégradés éditoriaux pour sublimer la photo tout en garantissant un contraste parfait */}
+        <div className="absolute inset-0 bg-gradient-to-r from-slate-950/90 via-slate-950/60 to-slate-950/25" />
+        <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/20 to-slate-950/40" />
+
+        <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-14 pb-16 sm:pt-20 sm:pb-20 space-y-8">
+          {/* Bloc éditorial (aligné à gauche sur écran large pour dégager les randonneurs et la cascade à droite) */}
+          <div className="max-w-2xl space-y-5">
+            <div className="inline-flex items-center gap-2 bg-white/10 backdrop-blur-md px-4 py-1.5 rounded-full text-xs font-semibold text-emerald-200 border border-white/20 shadow-lg">
+              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+              <span>Delta-Events • Randonnées, Visites &amp; Évasions Plein Air</span>
+            </div>
+
+            <h1 className="text-3xl sm:text-5xl lg:text-6xl font-black tracking-tight text-white leading-[1.08] drop-shadow-sm">
+              Explorez des lieux d’exception,{' '}
+              <span className="bg-gradient-to-r from-emerald-300 via-teal-200 to-amber-300 bg-clip-text text-transparent">
+                vivez l’aventure
+              </span>
+              .
+            </h1>
+
+            <p className="text-sm sm:text-base text-slate-200/95 leading-relaxed max-w-xl">
+              Découvrez et réservez en quelques secondes des randonnées panoramiques, des visites culturelles guidées et des pique-niques inoubliables avec des organisateurs certifiés.
+            </p>
+
+            {/* Points de confiance */}
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs font-semibold text-slate-200/90 pt-1">
+              <span className="inline-flex items-center gap-1.5">
+                <ShieldCheck className="w-4 h-4 text-emerald-400" />
+                Organisateurs vérifiés
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+                Places en temps réel
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <Star className="w-4 h-4 text-amber-400 fill-amber-400" />
+                Avis authentiques
+              </span>
+            </div>
+          </div>
+
+          {/* Barre de recherche flottante effet verre givré */}
+          <div className="max-w-5xl space-y-4 pt-2">
+            <form
+              onSubmit={handleSearchSubmit}
+              className="bg-white/95 backdrop-blur-xl p-3.5 sm:p-4 rounded-3xl shadow-2xl ring-1 ring-white/40 text-slate-800 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-left"
+            >
+              {/* Lieu / Destination */}
+              <div>
+                <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1">
+                  Destination / Lieu
+                </label>
+                <div className="relative">
+                  <MapPin className="w-4 h-4 text-emerald-600 absolute left-3 top-3" />
+                  <input
+                    type="text"
+                    value={lieu}
+                    onChange={(e) => setLieu(e.target.value)}
+                    placeholder="Man, Bassam, Yamoussoukro..."
+                    className="w-full pl-9 pr-3 py-2.5 text-xs sm:text-sm bg-slate-50 rounded-2xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:bg-white transition"
+                  />
+                </div>
+              </div>
+
+              {/* Type d'activité */}
+              <div>
+                <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1">
+                  Type d'activité
+                </label>
+                <select
+                  value={type}
+                  onChange={(e) => setType(e.target.value)}
+                  className="w-full px-3 py-2.5 text-xs sm:text-sm bg-slate-50 rounded-2xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:bg-white transition"
+                >
+                  <option value="tous">Tous les types</option>
+                  <option value="randonnee">🥾 Randonnée</option>
+                  <option value="visite">🏛️ Visite touristique</option>
+                  <option value="picnic">🧺 Pique-nique</option>
+                </select>
+              </div>
+
+              {/* Date */}
+              <div>
+                <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1">
+                  Date souhaitée
+                </label>
+                <div className="relative">
+                  <Calendar className="w-4 h-4 text-emerald-600 absolute left-3 top-3 pointer-events-none" />
+                  <input
+                    type="date"
+                    value={date}
+                    onChange={(e) => setDate(e.target.value)}
+                    className="w-full pl-9 pr-3 py-2.5 text-xs sm:text-sm bg-slate-50 rounded-2xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:bg-white transition"
+                  />
+                </div>
+              </div>
+
+              {/* Bouton Rechercher */}
+              <div className="flex items-end gap-2">
+                <button
+                  type="submit"
+                  className="flex-1 bg-gradient-to-r from-brand-600 to-emerald-500 hover:from-brand-500 hover:to-emerald-400 text-white font-bold py-2.5 px-4 rounded-2xl shadow-lg shadow-emerald-600/25 transition flex items-center justify-center gap-2 text-xs sm:text-sm"
+                >
+                  <Search className="w-4 h-4" />
+                  Explorer
+                </button>
+                <button
+                  type="button"
+                  onClick={resetFilters}
+                  title="Réinitialiser les filtres"
+                  className="p-2.5 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-2xl transition"
+                >
+                  <RefreshCw className="w-4 h-4" />
+                </button>
+              </div>
+            </form>
+
+            {/* Filtres rapides par catégorie */}
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <span className="text-slate-300 font-medium mr-1">Catégories :</span>
+              <button
+                onClick={() => setType('tous')}
+                className={`px-3.5 py-1.5 rounded-full backdrop-blur-md transition border ${
+                  type === 'tous'
+                    ? 'bg-white text-slate-900 border-white font-bold shadow-md'
+                    : 'bg-white/10 hover:bg-white/20 text-white border-white/20'
+                }`}
+              >
+                Toutes les sorties
+              </button>
+              <button
+                onClick={() => setType('randonnee')}
+                className={`px-3.5 py-1.5 rounded-full backdrop-blur-md transition border ${
+                  type === 'randonnee'
+                    ? 'bg-emerald-400 text-slate-950 border-emerald-300 font-bold shadow-md'
+                    : 'bg-white/10 hover:bg-white/20 text-white border-white/20'
+                }`}
+              >
+                🥾 Randonnées
+              </button>
+              <button
+                onClick={() => setType('visite')}
+                className={`px-3.5 py-1.5 rounded-full backdrop-blur-md transition border ${
+                  type === 'visite'
+                    ? 'bg-sky-300 text-slate-950 border-sky-200 font-bold shadow-md'
+                    : 'bg-white/10 hover:bg-white/20 text-white border-white/20'
+                }`}
+              >
+                🏛️ Visites guidées
+              </button>
+              <button
+                onClick={() => setType('picnic')}
+                className={`px-3.5 py-1.5 rounded-full backdrop-blur-md transition border ${
+                  type === 'picnic'
+                    ? 'bg-amber-300 text-slate-950 border-amber-200 font-bold shadow-md'
+                    : 'bg-white/10 hover:bg-white/20 text-white border-white/20'
+                }`}
+              >
+                🧺 Pique-niques
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* MAIN CATALOG SECTION (SF-10) */}
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        
+        {/* Filter bar info */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-6 border-b border-slate-200 gap-4">
+          <div>
+            <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">
+              Excursions disponibles ({excursions.length})
+            </h2>
+            <p className="text-xs sm:text-sm text-slate-500">
+              Réservez votre place en temps réel auprès d'organisateurs passionnés.
+            </p>
+          </div>
+
+          <div className="flex items-center gap-3">
+            <span className="text-xs font-semibold text-slate-500">Difficulté :</span>
+            <select
+              value={difficulte}
+              onChange={(e) => setDifficulte(e.target.value)}
+              className="text-xs bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 font-medium text-slate-700 focus:outline-none focus:ring-1 focus:ring-brand-500"
+            >
+              <option value="tous">Toutes difficultés</option>
+              <option value="facile">Facile</option>
+              <option value="moyen">Moyen</option>
+              <option value="difficile">Difficile</option>
+            </select>
+          </div>
+        </div>
+
+        {/* Results */}
+        {loading ? (
+          <div className="py-24 text-center">
+            <div className="w-12 h-12 border-4 border-brand-500 border-t-transparent rounded-full animate-spin mx-auto mb-4" />
+            <p className="text-sm text-slate-500">Recherche des meilleures excursions...</p>
+          </div>
+        ) : error ? (
+          <div className="py-16 text-center bg-red-50 rounded-2xl border border-red-200 p-6 my-6">
+            <p className="text-sm text-red-600 font-semibold">{error}</p>
+            <button
+              onClick={() => loadExcursions()}
+              className="mt-3 text-xs bg-red-600 text-white font-bold px-4 py-2 rounded-lg hover:bg-red-700 transition"
+            >
+              Réessayer
+            </button>
+          </div>
+        ) : excursions.length === 0 ? (
+          <div className="py-20 text-center bg-white rounded-3xl border border-slate-200 p-8 my-6">
+            <div className="w-16 h-16 bg-slate-100 rounded-full flex items-center justify-center mx-auto mb-4 text-slate-400">
+              <Compass className="w-8 h-8" />
+            </div>
+            <h3 className="text-lg font-bold text-slate-800 mb-1">Aucune excursion trouvée</h3>
+            <p className="text-xs text-slate-500 max-w-md mx-auto mb-5">
+              Aucune activité ne correspond à vos critères de recherche. Essayez d'ajuster le lieu ou la difficulté.
+            </p>
+            <button
+              onClick={resetFilters}
+              className="text-xs font-semibold bg-brand-600 text-white px-4 py-2 rounded-xl hover:bg-brand-700 transition"
+            >
+              Effacer les filtres
+            </button>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 pt-6">
+            {excursions.map((excursion) => (
+              <ExcursionCard key={excursion.id || excursion.excursion_id} excursion={excursion} />
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* WHY CHOOSE US / STATS */}
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8">
+        <div className="bg-gradient-to-r from-emerald-50 via-teal-50 to-brand-50 rounded-3xl p-8 sm:p-12 border border-emerald-100">
+          <div className="text-center max-w-2xl mx-auto mb-10">
+            <h3 className="text-xl sm:text-2xl font-extrabold text-slate-900 mb-2">
+              Comment fonctionne la plateforme ?
+            </h3>
+            <p className="text-xs sm:text-sm text-slate-600">
+              Une plateforme simple et sécurisée pour réserver vos activités de plein air en toute sérénité.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            <div className="bg-white p-6 rounded-2xl shadow-xs border border-slate-200/60">
+              <div className="w-10 h-10 rounded-xl bg-brand-100 text-brand-700 flex items-center justify-center font-bold text-base mb-4">
+                1
+              </div>
+              <h4 className="font-bold text-slate-900 text-sm mb-1.5">Découvrez & Filtrez</h4>
+              <p className="text-xs text-slate-500 leading-relaxed">
+                Recherchez par type d'activité (randonnée, visite historique, pique-nique), date, lieu géographique et niveau de difficulté.
+              </p>
+            </div>
+
+            <div className="bg-white p-6 rounded-2xl shadow-xs border border-slate-200/60">
+              <div className="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center font-bold text-base mb-4">
+                2
+              </div>
+              <h4 className="font-bold text-slate-900 text-sm mb-1.5">Réservez en Temps Réel</h4>
+              <p className="text-xs text-slate-500 leading-relaxed">
+                Le système vérifie la disponibilité des places de manière atomique avant de confirmer la réservation et envoie les notifications.
+              </p>
+            </div>
+
+            <div className="bg-white p-6 rounded-2xl shadow-xs border border-slate-200/60">
+              <div className="w-10 h-10 rounded-xl bg-indigo-100 text-indigo-700 flex items-center justify-center font-bold text-base mb-4">
+                3
+              </div>
+              <h4 className="font-bold text-slate-900 text-sm mb-1.5">Notez l'Expérience</h4>
+              <p className="text-xs text-slate-500 leading-relaxed">
+                Après la sortie, laissez une note de 1 à 5 étoiles et un avis certifié pour guider la communauté et valoriser les organisateurs.
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* ORGANIZER BANNER */}
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="bg-slate-900 text-white rounded-3xl p-8 sm:p-10 flex flex-col md:flex-row items-center justify-between gap-6 shadow-xl">
+          <div className="space-y-2 max-w-xl text-center md:text-left">
+            <span className="text-xs font-bold text-brand-400 uppercase tracking-wider">Espace Professionnels</span>
+            <h3 className="text-2xl font-black">Vous êtes guide ou organisateur d'excursions ?</h3>
+            <p className="text-xs sm:text-sm text-slate-400">
+              Créez votre compte organisateur, publiez vos sorties, suivez vos participants et gérez vos réservations en toute simplicité.
+            </p>
+          </div>
+          <Link
+            to="/inscription?role=organisateur"
+            className="shrink-0 bg-brand-500 hover:bg-brand-400 text-white font-bold text-xs sm:text-sm px-6 py-3.5 rounded-xl shadow-lg transition"
+          >
+            Devenir Organisateur Partenaire
+          </Link>
+        </div>
+      </section>
+
+    </div>
+  );
+}

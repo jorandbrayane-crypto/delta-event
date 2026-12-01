@@ -1,0 +1,121 @@
+// Prisma Schema pour la plateforme de réservation d'excursions (MySQL / XAMPP)
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+model Utilisateur {
+  id            Int            @id @default(autoincrement())
+  nom           String         @db.VarChar(100)
+  prenom        String         @db.VarChar(100)
+  email         String         @unique @db.VarChar(150)
+  mot_de_passe  String         @db.VarChar(255)
+  telephone     String?        @db.VarChar(20)
+  role          String         @default("utilisateur") @db.VarChar(20) // "utilisateur" ou "organisateur"
+  photo                      String?        @db.VarChar(255)
+  statut                     String         @default("actif") @db.VarChar(20) // "actif" ou "suspendu"
+  email_verified             Boolean        @default(false)
+  verification_token         String?        @db.VarChar(255)
+  verification_code          String?        @db.VarChar(10)
+  verification_token_expires DateTime?
+  reset_password_token       String?        @db.VarChar(255)
+  reset_password_expires     DateTime?
+  created_at                 DateTime       @default(now())
+
+  organisateur  Organisateur?
+  reservations  Reservation[]
+  avis          Avis[]
+  notifications Notification[]
+
+  @@map("utilisateurs")
+}
+
+model Organisateur {
+  id             Int          @id @default(autoincrement())
+  utilisateur_id  Int          @unique
+  nom_structure  String       @db.VarChar(150)
+  description    String?      @db.Text
+  note_moyenne   Float        @default(0.0)
+
+  utilisateur    Utilisateur  @relation(fields: [utilisateur_id], references: [id], onDelete: Cascade)
+  excursions     Excursion[]
+  avis           Avis[]
+
+  @@map("organisateurs")
+}
+
+model Excursion {
+  id                  Int           @id @default(autoincrement())
+  organisateur_id     Int
+  titre               String        @db.VarChar(200)
+  type                String        @db.VarChar(50) // "randonnee", "visite", "picnic"
+  description         String        @db.Text
+  lieu                String        @db.VarChar(255)
+  date_excursion      DateTime
+  heure_debut         String        @db.VarChar(10) // ex: "08:30"
+  duree_minutes       Int           // en minutes, ex: 180
+  difficulte          String        @default("facile") @db.VarChar(20) // "facile", "moyen", "difficile"
+  nb_places_total     Int
+  nb_places_restantes Int
+  prix                   Float
+  photo                  String?       @db.VarChar(255)
+  statut                 String        @default("actif") @db.VarChar(20) // "actif", "annule", "termine"
+  date_limite_annulation DateTime?
+  rappel_envoye          Boolean       @default(false)
+  created_at             DateTime      @default(now())
+
+  organisateur        Organisateur  @relation(fields: [organisateur_id], references: [id], onDelete: Cascade)
+  reservations        Reservation[]
+  avis                Avis[]
+
+  @@map("excursions")
+}
+
+model Reservation {
+  id             Int         @id @default(autoincrement())
+  utilisateur_id  Int
+  excursion_id   Int
+  nb_places      Int
+  montant_total  Float
+  statut         String      @default("confirmée") @db.VarChar(20) // "confirmée", "annulée", "terminée"
+  created_at     DateTime    @default(now())
+
+  utilisateur    Utilisateur @relation(fields: [utilisateur_id], references: [id], onDelete: Cascade)
+  excursion      Excursion   @relation(fields: [excursion_id], references: [id], onDelete: Cascade)
+
+  @@map("reservations")
+}
+
+model Avis {
+  id              Int          @id @default(autoincrement())
+  utilisateur_id   Int
+  organisateur_id Int
+  excursion_id    Int
+  note            Int          // 1 à 5
+  commentaire     String       @db.Text
+  created_at      DateTime     @default(now())
+
+  utilisateur     Utilisateur  @relation(fields: [utilisateur_id], references: [id], onDelete: Cascade)
+  organisateur    Organisateur @relation(fields: [organisateur_id], references: [id], onDelete: Cascade)
+  excursion       Excursion    @relation(fields: [excursion_id], references: [id], onDelete: Cascade)
+
+  @@map("avis")
+}
+
+model Notification {
+  id             Int         @id @default(autoincrement())
+  utilisateur_id  Int
+  message        String      @db.Text
+  type           String      @db.VarChar(50) // "confirmation", "annulation", "rappel", "info"
+  lu             Boolean     @default(false)
+  created_at     DateTime    @default(now())
+
+  utilisateur    Utilisateur @relation(fields: [utilisateur_id], references: [id], onDelete: Cascade)
+
+  @@map("notifications")
+}

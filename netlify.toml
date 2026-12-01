@@ -1,0 +1,10 @@
+[build]
+  base = "frontend"
+  command = "npm run build"
+  publish = "dist"
+
+# Redirection SPA pour React Router (évite les erreurs 404 au rafraîchissement)
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200

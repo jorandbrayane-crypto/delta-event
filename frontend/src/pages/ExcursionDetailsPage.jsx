@@ -1,0 +1,522 @@
+import React, { useState, useEffect } from 'react';
+import { useParams, Link, useNavigate } from 'react-router-dom';
+import {
+  MapPin, Calendar, Clock, Star, Users, ArrowLeft, ShieldCheck,
+  CheckCircle, AlertCircle, MessageSquare, Send, Sparkles, AlertTriangle
+} from 'lucide-react';
+import { fetchExcursionById, createReservation, submitReview } from '../services/api';
+import { useAuth } from '../context/AuthContext';
+
+export default function ExcursionDetailsPage() {
+  const { id } = useParams();
+  const navigate = useNavigate();
+  const { user, isLoggedIn, isClient } = useAuth();
+
+  const [excursion, setExcursion] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  // Booking state (SF-13)
+  const [nbPlaces, setNbPlaces] = useState(1);
+  const [bookingLoading, setBookingLoading] = useState(false);
+  const [bookingSuccess, setBookingSuccess] = useState(null);
+  const [bookingError, setBookingError] = useState('');
+
+  // Review state (SF-16)
+  const [reviewRating, setReviewRating] = useState(5);
+  const [reviewComment, setReviewComment] = useState('');
+  const [reviewLoading, setReviewLoading] = useState(false);
+  const [reviewSuccess, setReviewSuccess] = useState('');
+  const [reviewError, setReviewError] = useState('');
+
+  const loadData = async () => {
+    try {
+      setLoading(true);
+      setError('');
+      const data = await fetchExcursionById(id);
+      setExcursion(data);
+    } catch (err) {
+      console.error(err);
+      setError(err.message || 'Impossible de charger les détails de cette excursion.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadData();
+  }, [id]);
+
+  // Handle booking (SF-13)
+  const handleBooking = async (e) => {
+    e.preventDefault();
+    if (!isLoggedIn) {
+      navigate('/connexion');
+      return;
+    }
+
+    try {
+      setBookingLoading(true);
+      setBookingError('');
+      const res = await createReservation({
+        excursion_id: parseInt(id, 10),
+        nb_places: parseInt(nbPlaces, 10)
+      });
+      setBookingSuccess(res);
+      // Reload excursion to refresh remaining places
+      await loadData();
+    } catch (err) {
+      setBookingError(err.message || 'Erreur lors de la réservation');
+    } finally {
+      setBookingLoading(false);
+    }
+  };
+
+  // Handle review submit (SF-16)
+  const handleReviewSubmit = async (e) => {
+    e.preventDefault();
+    if (!isLoggedIn) {
+      navigate('/connexion');
+      return;
+    }
+
+    try {
+      setReviewLoading(true);
+      setReviewError('');
+      await submitReview({
+        organisateur_id: excursion.organisateur_id,
+        excursion_id: parseInt(id, 10),
+        note: reviewRating,
+        commentaire: reviewComment
+      });
+      setReviewSuccess('Votre avis a été publié avec succès !');
+      setReviewComment('');
+      // Refresh excursion to show new review
+      await loadData();
+    } catch (err) {
+      setReviewError(err.message || 'Erreur lors de la publication de l’avis.');
+    } finally {
+      setReviewLoading(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="py-32 text-center">
+        <div className="w-12 h-12 border-4 border-brand-500 border-t-transparent rounded-full animate-spin mx-auto mb-4" />
+        <p className="text-sm text-slate-500">Chargement de la fiche excursion...</p>
+      </div>
+    );
+  }
+
+  if (error || !excursion) {
+    return (
+      <div className="max-w-3xl mx-auto px-4 py-16 text-center">
+        <div className="bg-red-50 border border-red-200 rounded-2xl p-8">
+          <AlertCircle className="w-12 h-12 text-red-500 mx-auto mb-3" />
+          <h2 className="text-lg font-bold text-red-800 mb-2">Excursion introuvable</h2>
+          <p className="text-xs text-red-600 mb-6">{error || 'Cette excursion n’existe pas ou a été supprimée.'}</p>
+          <Link
+            to="/"
+            className="inline-flex items-center gap-2 bg-slate-900 text-white text-xs font-bold px-4 py-2.5 rounded-xl hover:bg-slate-800"
+          >
+            <ArrowLeft className="w-4 h-4" /> Retour à la liste
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  const formatDuration = (mins) => {
+    if (!mins) return '';
+    const h = Math.floor(mins / 60);
+    const m = mins % 60;
+    return m > 0 ? `${h}h${m}` : `${h}h`;
+  };
+
+  const placesRestantes = excursion.nb_places_restantes ?? 0;
+  const isComplet = placesRestantes <= 0;
+  const totalAmount = (excursion.prix || 0) * nbPlaces;
+
+  // Check if current user has already booked this excursion
+  const userHasBooked = isLoggedIn && excursion.reservations?.some(r => r.utilisateur_id === user?.id && r.statut !== 'annulée');
+  const userHasReviewed = isLoggedIn && excursion.avis?.some(a => a.utilisateur_id === user?.id);
+
+  return (
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
+      
+      {/* Back link */}
+      <div>
+        <Link
+          to="/"
+          className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-slate-900 transition"
+        >
+          <ArrowLeft className="w-4 h-4" /> Retour aux excursions
+        </Link>
+      </div>
+
+      {/* Main Grid: Details (Left) + Booking Sticky Card (Right) */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+        
+        {/* LEFT COLUMN: Excursion Details (SF-11) */}
+        <div className="lg:col-span-2 space-y-8">
+          
+          {/* Header Info */}
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="bg-brand-100 text-brand-800 text-xs font-bold px-3 py-1 rounded-full uppercase tracking-wider">
+                {excursion.type === 'randonnee' ? '🥾 Randonnée' : excursion.type === 'visite' ? '🏛️ Visite Culturelle' : '🧺 Pique-nique'}
+              </span>
+              <span className={`text-xs font-semibold px-2.5 py-0.5 rounded-full ${
+                excursion.difficulte === 'facile' ? 'bg-emerald-100 text-emerald-800' :
+                excursion.difficulte === 'moyen' ? 'bg-amber-100 text-amber-800' : 'bg-rose-100 text-rose-800'
+              }`}>
+                Niveau : {excursion.difficulte}
+              </span>
+              {excursion.statut === 'annule' && (
+                <span className="bg-red-600 text-white text-xs font-bold px-2.5 py-0.5 rounded-full">
+                  Annulée
+                </span>
+              )}
+            </div>
+
+            <h1 className="text-2xl sm:text-4xl font-extrabold text-slate-900 tracking-tight leading-tight">
+              {excursion.titre}
+            </h1>
+
+            <div className="flex flex-wrap items-center gap-4 text-xs sm:text-sm text-slate-500">
+              <span className="flex items-center gap-1.5">
+                <MapPin className="w-4 h-4 text-brand-600" />
+                <strong className="text-slate-800">{excursion.lieu}</strong>
+              </span>
+              <span>•</span>
+              <span className="flex items-center gap-1.5">
+                <Calendar className="w-4 h-4 text-slate-400" />
+                {new Date(excursion.date_excursion).toLocaleDateString('fr-FR', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
+              </span>
+              <span>•</span>
+              <span className="flex items-center gap-1.5">
+                <Clock className="w-4 h-4 text-slate-400" />
+                Départ {excursion.heure_debut} ({formatDuration(excursion.duree_minutes)})
+              </span>
+            </div>
+          </div>
+
+          {/* Hero Image */}
+          <div className="rounded-3xl overflow-hidden shadow-md bg-slate-100 h-72 sm:h-96">
+            <img
+              src={excursion.photo || 'https://images.unsplash.com/photo-1551632811-561732d1e306?auto=format&fit=crop&w=1200&q=80'}
+              alt={excursion.titre}
+              className="w-full h-full object-cover"
+            />
+          </div>
+
+          {/* Description Section */}
+          <div className="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200/80 shadow-xs space-y-4">
+            <h2 className="text-lg font-bold text-slate-900">Description du programme</h2>
+            <div className="text-sm text-slate-600 leading-relaxed whitespace-pre-line">
+              {excursion.description}
+            </div>
+
+            <div className="pt-4 border-t border-slate-100 grid grid-cols-2 sm:grid-cols-4 gap-4 text-center">
+              <div className="p-3 bg-slate-50 rounded-xl">
+                <span className="text-[11px] text-slate-400 font-bold uppercase block">Type</span>
+                <span className="text-xs font-bold text-slate-800 capitalize">{excursion.type}</span>
+              </div>
+              <div className="p-3 bg-slate-50 rounded-xl">
+                <span className="text-[11px] text-slate-400 font-bold uppercase block">Difficulté</span>
+                <span className="text-xs font-bold text-slate-800 capitalize">{excursion.difficulte}</span>
+              </div>
+              <div className="p-3 bg-slate-50 rounded-xl">
+                <span className="text-[11px] text-slate-400 font-bold uppercase block">Durée</span>
+                <span className="text-xs font-bold text-slate-800">{formatDuration(excursion.duree_minutes)}</span>
+              </div>
+              <div className="p-3 bg-slate-50 rounded-xl">
+                <span className="text-[11px] text-slate-400 font-bold uppercase block">Places totales</span>
+                <span className="text-xs font-bold text-slate-800">{excursion.nb_places_total}</span>
+              </div>
+            </div>
+          </div>
+
+          {/* ORGANIZER CARD (SF-12 LINK) */}
+          <div className="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200/80 shadow-xs flex flex-col sm:flex-row items-center justify-between gap-6">
+            <div className="flex items-center gap-4 text-center sm:text-left">
+              <div className="w-16 h-16 rounded-2xl bg-brand-100 text-brand-800 flex items-center justify-center font-bold text-xl overflow-hidden shrink-0">
+                {excursion.organisateur?.utilisateur?.photo ? (
+                  <img src={excursion.organisateur.utilisateur.photo} alt="Organisateur" className="w-full h-full object-cover" />
+                ) : (
+                  excursion.organisateur?.nom_structure?.[0] || 'O'
+                )}
+              </div>
+              <div>
+                <span className="text-[10px] text-brand-600 font-bold uppercase tracking-wider block">Organisateur certifié</span>
+                <h3 className="font-extrabold text-base text-slate-900">
+                  {excursion.organisateur?.nom_structure || 'Structure Partenaire'}
+                </h3>
+                <p className="text-xs text-slate-500 line-clamp-1 max-w-md">
+                  {excursion.organisateur?.description || 'Guide professionnel pour activités de plein air.'}
+                </p>
+                <div className="flex items-center gap-2 mt-1">
+                  <div className="flex items-center gap-1 text-amber-500 text-xs font-bold">
+                    <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
+                    <span>{excursion.organisateur?.note_moyenne ? Number(excursion.organisateur.note_moyenne).toFixed(1) : '5.0'} / 5</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <Link
+              to={`/organisateurs/${excursion.organisateur_id}`}
+              className="shrink-0 text-xs font-bold bg-slate-100 hover:bg-brand-50 hover:text-brand-700 text-slate-700 px-4 py-2.5 rounded-xl transition"
+            >
+              Consulter son profil public →
+            </Link>
+          </div>
+
+          {/* REVIEWS & RATINGS SECTION (SF-16, SF-17) */}
+          <div className="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200/80 shadow-xs space-y-6">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-4">
+              <div>
+                <h2 className="text-lg font-bold text-slate-900">Avis et retours d'expérience ({excursion.avis?.length || 0})</h2>
+                <p className="text-xs text-slate-500">Avis authentiques rédigés par les participants certifiés.</p>
+              </div>
+            </div>
+
+            {/* Review form if user has booked and hasn't reviewed yet */}
+            {isLoggedIn && !userHasReviewed && (
+              <form onSubmit={handleReviewSubmit} className="bg-slate-50 p-5 rounded-2xl border border-slate-200 space-y-4">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-slate-800">Laisser un avis sur cette sortie</span>
+                  <div className="flex items-center gap-1">
+                    {[1, 2, 3, 4, 5].map((star) => (
+                      <button
+                        key={star}
+                        type="button"
+                        onClick={() => setReviewRating(star)}
+                        className="p-1 focus:outline-none"
+                      >
+                        <Star className={`w-5 h-5 ${star <= reviewRating ? 'fill-amber-400 text-amber-400' : 'text-slate-300'}`} />
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <textarea
+                  required
+                  rows={3}
+                  value={reviewComment}
+                  onChange={(e) => setReviewComment(e.target.value)}
+                  placeholder="Partagez votre expérience sur le guide, l'ambiance, les paysages..."
+                  className="w-full p-3 text-xs sm:text-sm bg-white rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-brand-500"
+                />
+
+                {reviewError && (
+                  <p className="text-xs text-red-600 font-semibold">{reviewError}</p>
+                )}
+                {reviewSuccess && (
+                  <p className="text-xs text-emerald-600 font-semibold">{reviewSuccess}</p>
+                )}
+
+                <div className="flex justify-end">
+                  <button
+                    type="submit"
+                    disabled={reviewLoading}
+                    className="bg-brand-600 hover:bg-brand-700 text-white font-bold text-xs px-4 py-2.5 rounded-xl shadow-xs transition flex items-center gap-1.5"
+                  >
+                    <Send className="w-3.5 h-3.5" />
+                    {reviewLoading ? 'Publication...' : 'Publier mon avis'}
+                  </button>
+                </div>
+              </form>
+            )}
+
+            {/* List of reviews */}
+            <div className="divide-y divide-slate-100">
+              {excursion.avis?.length === 0 ? (
+                <div className="py-8 text-center text-xs text-slate-400">
+                  Aucun avis n'a encore été publié pour cette excursion. Soyez le premier après votre sortie !
+                </div>
+              ) : (
+                excursion.avis?.map((avis) => (
+                  <div key={avis.id} className="py-4 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2.5">
+                        <div className="w-8 h-8 rounded-full bg-slate-200 text-slate-700 flex items-center justify-center font-bold text-xs overflow-hidden">
+                          {avis.utilisateur?.photo ? (
+                            <img src={avis.utilisateur.photo} alt={avis.utilisateur.prenom} className="w-full h-full object-cover" />
+                          ) : (
+                            avis.utilisateur?.prenom?.[0] || 'U'
+                          )}
+                        </div>
+                        <div>
+                          <span className="font-bold text-xs text-slate-800">
+                            {avis.utilisateur?.prenom} {avis.utilisateur?.nom}
+                          </span>
+                          <span className="text-[10px] text-slate-400 block">
+                            {new Date(avis.created_at).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' })}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-0.5 text-amber-400">
+                        {[...Array(5)].map((_, i) => (
+                          <Star
+                            key={i}
+                            className={`w-3.5 h-3.5 ${i < avis.note ? 'fill-amber-400 text-amber-400' : 'text-slate-200'}`}
+                          />
+                        ))}
+                      </div>
+                    </div>
+
+                    <p className="text-xs sm:text-sm text-slate-600 pl-10 leading-relaxed">
+                      {avis.commentaire}
+                    </p>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* RIGHT COLUMN: Real-Time Booking Widget (SF-13) */}
+        <div className="space-y-6">
+          <div className="sticky top-24 bg-white rounded-3xl p-6 sm:p-7 border border-slate-200/90 shadow-xl space-y-6">
+            
+            {/* Price display */}
+            <div className="flex items-baseline justify-between pb-4 border-b border-slate-100">
+              <div>
+                <span className="text-xs text-slate-400 uppercase font-semibold">Tarif / participant</span>
+                <div className="text-2xl sm:text-3xl font-black text-slate-900">
+                  {Number(excursion.prix).toLocaleString('fr-FR')} <span className="text-sm font-bold text-brand-600">FCFA</span>
+                </div>
+              </div>
+
+              <div className="text-right">
+                <span className="text-xs text-slate-400 font-semibold block">Disponibilité</span>
+                <span className={`text-xs font-bold px-2 py-0.5 rounded-full ${
+                  isComplet ? 'bg-red-100 text-red-700' : placesRestantes <= 5 ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'
+                }`}>
+                  {isComplet ? 'Complet' : `${placesRestantes} places`}
+                </span>
+              </div>
+            </div>
+
+            {/* Booking Form */}
+            {bookingSuccess ? (
+              <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-5 text-center space-y-3">
+                <CheckCircle className="w-10 h-10 text-emerald-600 mx-auto" />
+                <h3 className="font-extrabold text-sm text-emerald-900">Réservation confirmée !</h3>
+                <p className="text-xs text-emerald-700">
+                  Votre réservation #{bookingSuccess.reservation_id} pour {nbPlaces} place(s) a été validée avec succès.
+                </p>
+                <div className="pt-2">
+                  <Link
+                    to="/mes-reservations"
+                    className="inline-block bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-4 py-2 rounded-xl transition"
+                  >
+                    Voir dans mes réservations →
+                  </Link>
+                </div>
+              </div>
+            ) : excursion.statut === 'annule' ? (
+              <div className="bg-red-50 border border-red-200 rounded-2xl p-4 text-center text-xs text-red-700 font-medium">
+                Cette excursion a été annulée par l'organisateur. Les réservations sont fermées.
+              </div>
+            ) : isComplet ? (
+              <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 text-center text-xs text-slate-600 font-medium">
+                Désolé, cette sortie est complète. Consultez d'autres dates ou d'autres sorties similaires.
+              </div>
+            ) : (
+              <form onSubmit={handleBooking} className="space-y-4">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+                    Nombre de places à réserver
+                  </label>
+                  <div className="flex items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setNbPlaces(Math.max(1, nbPlaces - 1))}
+                      disabled={nbPlaces <= 1}
+                      className="w-10 h-10 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold disabled:opacity-40 transition"
+                    >
+                      -
+                    </button>
+                    <div className="flex-1 text-center font-extrabold text-lg text-slate-900 bg-slate-50 py-2 rounded-xl border border-slate-200">
+                      {nbPlaces}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setNbPlaces(Math.min(placesRestantes, nbPlaces + 1))}
+                      disabled={nbPlaces >= placesRestantes}
+                      className="w-10 h-10 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold disabled:opacity-40 transition"
+                    >
+                      +
+                    </button>
+                  </div>
+                </div>
+
+                {/* Calculation breakdown */}
+                <div className="bg-slate-50 p-3.5 rounded-2xl border border-slate-200/80 space-y-1.5 text-xs">
+                  <div className="flex justify-between text-slate-600">
+                    <span>{excursion.prix.toLocaleString('fr-FR')} FCFA × {nbPlaces} place{nbPlaces > 1 ? 's' : ''}</span>
+                    <span>{totalAmount.toLocaleString('fr-FR')} FCFA</span>
+                  </div>
+                  <div className="flex justify-between text-slate-600">
+                    <span>Frais de dossier / assurance</span>
+                    <span className="text-emerald-600 font-semibold">Gratuit</span>
+                  </div>
+                  <div className="pt-2 border-t border-slate-200 flex justify-between font-bold text-slate-900 text-sm">
+                    <span>Montant total</span>
+                    <span className="text-brand-700">{totalAmount.toLocaleString('fr-FR')} FCFA</span>
+                  </div>
+                </div>
+
+                {bookingError && (
+                  <div className="p-3 bg-red-50 text-red-600 rounded-xl text-xs font-semibold flex items-center gap-2">
+                    <AlertTriangle className="w-4 h-4 shrink-0" />
+                    <span>{bookingError}</span>
+                  </div>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={bookingLoading}
+                  className="w-full bg-brand-600 hover:bg-brand-500 text-white font-black py-3 px-4 rounded-2xl shadow-lg shadow-brand-600/20 transition-all text-sm flex items-center justify-center gap-2"
+                >
+                  <ShieldCheck className="w-4 h-4" />
+                  {bookingLoading ? 'Validation en cours...' : isLoggedIn ? `Confirmer la réservation (${totalAmount.toLocaleString('fr-FR')} FCFA)` : 'Se connecter pour réserver'}
+                </button>
+
+                <p className="text-[11px] text-center text-slate-400">
+                  Confirmation immédiate •{' '}
+                  {excursion.date_limite_annulation
+                    ? `Annulation possible jusqu'au ${new Date(excursion.date_limite_annulation).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' })}`
+                    : 'Annulation possible avant la date limite'}
+                </p>
+              </form>
+            )}
+
+            {/* Quick Guarantees */}
+            <div className="pt-4 border-t border-slate-100 space-y-2 text-xs text-slate-500">
+              <div className="flex items-center gap-2">
+                <CheckCircle className="w-4 h-4 text-emerald-500 shrink-0" />
+                <span>Vérification de disponibilité en temps réel</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <CheckCircle className="w-4 h-4 text-emerald-500 shrink-0" />
+                <span>Guide certifié & assistance sur le parcours</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <CheckCircle className="w-4 h-4 text-emerald-500 shrink-0" />
+                <span>Notifications automatiques</span>
+              </div>
+            </div>
+
+          </div>
+        </div>
+
+      </div>
+
+    </div>
+  );
+}
