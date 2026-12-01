@@ -68,7 +68,7 @@ const registerUtilisateur = async (req, res) => {
       requiresVerification: true,
       emailSent: mailResult.sent,
       emailMode: mailResult.mode,
-      ...(!['smtp', 'brevo'].includes(mailResult.mode) ? {
+      ...(!['smtp', 'brevo', 'webhook'].includes(mailResult.mode) ? {
         previewUrl: mailResult.previewUrl,
         verificationUrl: mailResult.verificationUrl,
         verificationCode: mailResult.mode === 'fallback' ? verificationCode : undefined
@@ -150,7 +150,7 @@ const registerOrganisateur = async (req, res) => {
       requiresVerification: true,
       emailSent: mailResult.sent,
       emailMode: mailResult.mode,
-      ...(!['smtp', 'brevo'].includes(mailResult.mode) ? {
+      ...(!['smtp', 'brevo', 'webhook'].includes(mailResult.mode) ? {
         previewUrl: mailResult.previewUrl,
         verificationUrl: mailResult.verificationUrl,
         verificationCode: mailResult.mode === 'fallback' ? verificationCode : undefined
@@ -316,7 +316,7 @@ const resendVerificationEmail = async (req, res) => {
       message: 'Un nouvel email de confirmation vient d’être envoyé.',
       emailSent: mailResult.sent,
       emailMode: mailResult.mode,
-      ...(!['smtp', 'brevo'].includes(mailResult.mode) ? {
+      ...(!['smtp', 'brevo', 'webhook'].includes(mailResult.mode) ? {
         previewUrl: mailResult.previewUrl,
         verificationUrl: mailResult.verificationUrl,
         verificationCode: mailResult.mode === 'fallback' ? verificationCode : undefined
@@ -435,7 +435,7 @@ const resetPassword = async (req, res) => {
     return res.status(200).json({
       message: 'Un lien de réinitialisation a été envoyé sur votre email (valable 1 heure).',
       emailMode: mailResult.mode,
-      ...(!['smtp', 'brevo'].includes(mailResult.mode) ? {
+      ...(!['smtp', 'brevo', 'webhook'].includes(mailResult.mode) ? {
         previewUrl: mailResult.previewUrl,
         resetUrl: mailResult.resetUrl
       } : {})

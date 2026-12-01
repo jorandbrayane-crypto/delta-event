@@ -25,6 +25,49 @@ const parseSender = () => {
 };
 
 /**
+ * Envoi via Google Apps Script Web App (HTTPS port 443 — 100 % gratuit, sans SMS, utilise directement Gmail)
+ */
+const sendViaMailWebhook = async ({ to, subject, text, html }) => {
+  const webhookUrl = process.env.MAIL_WEBHOOK_URL;
+  if (!webhookUrl) return null;
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 12000);
+
+  try {
+    const response = await fetch(webhookUrl, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      redirect: 'follow',
+      body: JSON.stringify({
+        secret: process.env.MAIL_WEBHOOK_SECRET || '',
+        to,
+        subject,
+        text,
+        html
+      }),
+      signal: controller.signal
+    });
+
+    const rawText = await response.text().catch(() => '');
+    let parsed = {};
+    try {
+      parsed = JSON.parse(rawText);
+    } catch {
+      parsed = {};
+    }
+
+    if (!response.ok || parsed.ok === false) {
+      throw new Error(`MailWebhook HTTP ${response.status}: ${parsed.error || rawText.slice(0, 200)}`);
+    }
+
+    return parsed;
+  } finally {
+    clearTimeout(timer);
+  }
+};
+
+/**
  * Envoi via l'API HTTP Brevo (port 443 HTTPS — jamais bloqué sur Render gratuit)
  */
 const sendViaBrevoApi = async ({ to, subject, text, html }) => {
@@ -149,7 +192,18 @@ const wrapHtmlTemplate = ({ title, subtitle, bodyHtml, headerGradient = 'linear-
 `;
 
 const dispatchEmail = async ({ to, subject, text, html, logTag = 'EMAIL', fallbackUrl = null }) => {
-  // 1. Priorité absolue : API HTTP Brevo (HTTPS port 443 — compatible Render gratuit)
+  // 1. Priorité 1 : Webhook HTTPS Google Apps Script (utilise directement delta0events@gmail.com sur port 443)
+  if (process.env.MAIL_WEBHOOK_URL) {
+    try {
+      await sendViaMailWebhook({ to, subject, text, html });
+      console.log(`[${logTag}] Envoyé à ${to} (mode: webhook-gmail)`);
+      return { sent: true, mode: 'webhook', previewUrl: null, fallbackUrl };
+    } catch (webhookErr) {
+      console.error(`[${logTag}] Échec MailWebhook vers ${to} :`, webhookErr.message);
+    }
+  }
+
+  // 2. Priorité 2 : API HTTP Brevo (HTTPS port 443 — compatible Render gratuit)
   if (process.env.BREVO_API_KEY) {
     try {
       await sendViaBrevoApi({ to, subject, text, html });
