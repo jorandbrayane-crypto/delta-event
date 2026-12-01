@@ -90,7 +90,8 @@ export default function LoginPage() {
         type: 'success',
         text: res.message || 'Un nouvel email de confirmation a été envoyé.',
         previewUrl: res.previewUrl || null,
-        verificationUrl: res.verificationUrl || null
+        verificationUrl: res.verificationUrl || null,
+        fallbackCode: res.verificationCode || null
       });
     } catch (err) {
       setResendFeedback({
@@ -203,12 +204,17 @@ export default function LoginPage() {
                     Ouvrir l’aperçu de l’email <ExternalLink className="w-3 h-3" />
                   </a>
                 )}
+                {resendFeedback.fallbackCode && (
+                  <p className="text-xs text-emerald-900">
+                    Code : <strong className="font-mono tracking-widest">{resendFeedback.fallbackCode}</strong>
+                  </p>
+                )}
                 {!resendFeedback.previewUrl && resendFeedback.verificationUrl && (
                   <a
                     href={resendFeedback.verificationUrl}
                     className="inline-flex items-center gap-1 underline font-bold text-emerald-700"
                   >
-                    Confirmer directement (mode démo) <ArrowRight className="w-3 h-3" />
+                    Confirmer mon compte maintenant <ArrowRight className="w-3 h-3" />
                   </a>
                 )}
               </div>

@@ -68,7 +68,8 @@ export default function RegisterPage() {
         message: res.message || 'Compte créé avec succès. Vérifiez votre email.',
         emailMode: res.emailMode,
         previewUrl: res.previewUrl || null,
-        verificationUrl: res.verificationUrl || null
+        verificationUrl: res.verificationUrl || null,
+        fallbackCode: res.verificationCode || null
       });
     } catch (err) {
       setError(err.message || 'Erreur lors de l’inscription');
@@ -88,7 +89,8 @@ export default function RegisterPage() {
         ...prev,
         emailMode: res.emailMode || prev.emailMode,
         previewUrl: res.previewUrl || prev.previewUrl,
-        verificationUrl: res.verificationUrl || prev.verificationUrl
+        verificationUrl: res.verificationUrl || prev.verificationUrl,
+        fallbackCode: res.verificationCode || prev.fallbackCode
       }));
     } catch (err) {
       setResendMessage(err.message || 'Impossible de renvoyer l’email.');
@@ -196,14 +198,16 @@ export default function RegisterPage() {
             </button>
           </form>
 
-          {/* Encart Mode Test / Soutenance si SMTP réel non configuré */}
-          {(registrationDone.previewUrl || registrationDone.verificationUrl) && (
-            <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 text-left space-y-2.5 text-xs">
-              <p className="font-bold text-amber-900">
-                🧪 Aperçu de l’email (Mode Test / Secours)
+          {/* Validation directe si l'envoi SMTP est restreint par l'hébergeur */}
+          {(registrationDone.previewUrl || registrationDone.verificationUrl || registrationDone.fallbackCode) && (
+            <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 text-left space-y-2.5 text-xs">
+              <p className="font-bold text-emerald-900">
+                Validation directe disponible
               </p>
-              <p className="text-amber-800">
-                L’email a été généré en mode test. Vous pouvez consulter l’email envoyé ou confirmer le compte directement :
+              <p className="text-emerald-800">
+                {registrationDone.fallbackCode
+                  ? <>Votre code de confirmation est <strong className="font-mono text-sm tracking-widest px-1.5 py-0.5 bg-white rounded border border-emerald-200">{registrationDone.fallbackCode}</strong>. Vous pouvez le saisir ci-dessus ou activer votre compte en un clic :</>
+                  : 'Vous pouvez consulter l’email généré ou confirmer votre compte directement :'}
               </p>
               <div className="flex flex-wrap gap-2 pt-1">
                 {registrationDone.previewUrl && (
@@ -213,13 +217,13 @@ export default function RegisterPage() {
                     rel="noreferrer"
                     className="inline-flex items-center gap-1.5 bg-amber-600 hover:bg-amber-700 text-white font-bold px-3 py-2 rounded-xl transition"
                   >
-                    Voir l’email (Ethereal) <ExternalLink className="w-3.5 h-3.5" />
+                    Voir l’email <ExternalLink className="w-3.5 h-3.5" />
                   </a>
                 )}
                 {registrationDone.verificationUrl && (
                   <a
                     href={registrationDone.verificationUrl}
-                    className="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-3 py-2 rounded-xl transition"
+                    className="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-3.5 py-2 rounded-xl transition"
                   >
                     Confirmer mon compte <ArrowRight className="w-3.5 h-3.5" />
                   </a>

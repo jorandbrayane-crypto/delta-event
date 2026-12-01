@@ -1,6 +1,68 @@
 const nodemailer = require('nodemailer');
 
 let cachedTestTransporter = null;
+let smtpPortBlocked = false;
+
+const SMTP_TIMEOUTS = {
+  connectionTimeout: 3500,
+  greetingTimeout: 3500,
+  socketTimeout: 6000
+};
+
+const parseSender = () => {
+  const raw = process.env.BREVO_SENDER_EMAIL || process.env.SMTP_FROM || process.env.SMTP_USER || 'Delta-Events <delta0events@gmail.com>';
+  const match = raw.match(/^(.*?)\s*<([^>]+)>$/);
+  if (match) {
+    return {
+      name: match[1].trim().replace(/^"|"$/g, '') || 'Delta-Events',
+      email: match[2].trim()
+    };
+  }
+  return {
+    name: process.env.BREVO_SENDER_NAME || 'Delta-Events',
+    email: raw.trim()
+  };
+};
+
+/**
+ * Envoi via l'API HTTP Brevo (port 443 HTTPS — jamais bloqué sur Render gratuit)
+ */
+const sendViaBrevoApi = async ({ to, subject, text, html }) => {
+  const apiKey = process.env.BREVO_API_KEY;
+  if (!apiKey) return null;
+
+  const sender = parseSender();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 8000);
+
+  try {
+    const response = await fetch('https://api.brevo.com/v3/smtp/email', {
+      method: 'POST',
+      headers: {
+        accept: 'application/json',
+        'content-type': 'application/json',
+        'api-key': apiKey
+      },
+      body: JSON.stringify({
+        sender,
+        to: [{ email: to }],
+        subject,
+        htmlContent: html,
+        textContent: text
+      }),
+      signal: controller.signal
+    });
+
+    if (!response.ok) {
+      const errBody = await response.text().catch(() => '');
+      throw new Error(`Brevo HTTP ${response.status}: ${errBody}`);
+    }
+
+    return await response.json().catch(() => ({}));
+  } finally {
+    clearTimeout(timer);
+  }
+};
 
 const getEtherealTransporter = async () => {
   if (!cachedTestTransporter) {
@@ -9,6 +71,7 @@ const getEtherealTransporter = async () => {
       host: 'smtp.ethereal.email',
       port: 587,
       secure: false,
+      ...SMTP_TIMEOUTS,
       auth: {
         user: testAccount.user,
         pass: testAccount.pass
@@ -31,6 +94,7 @@ const getTransporter = async () => {
       host: process.env.SMTP_HOST || 'smtp.gmail.com',
       port: parseInt(process.env.SMTP_PORT || '587', 10),
       secure: process.env.SMTP_SECURE === 'true',
+      ...SMTP_TIMEOUTS,
       auth: {
         user: process.env.SMTP_USER,
         pass: process.env.SMTP_PASS
@@ -85,6 +149,23 @@ const wrapHtmlTemplate = ({ title, subtitle, bodyHtml, headerGradient = 'linear-
 `;
 
 const dispatchEmail = async ({ to, subject, text, html, logTag = 'EMAIL', fallbackUrl = null }) => {
+  // 1. Priorité absolue : API HTTP Brevo (HTTPS port 443 — compatible Render gratuit)
+  if (process.env.BREVO_API_KEY) {
+    try {
+      await sendViaBrevoApi({ to, subject, text, html });
+      console.log(`[${logTag}] Envoyé à ${to} (mode: brevo-http)`);
+      return { sent: true, mode: 'brevo', previewUrl: null, fallbackUrl };
+    } catch (brevoErr) {
+      console.error(`[${logTag}] Échec API Brevo vers ${to} :`, brevoErr.message);
+    }
+  }
+
+  // Si les ports SMTP sortants sont déjà détectés comme bloqués par l'hébergeur (ex: Render Free)
+  if (smtpPortBlocked) {
+    if (fallbackUrl) console.log(`[${logTag}] SMTP bloqué, lien direct : ${fallbackUrl}`);
+    return { sent: false, mode: 'fallback', error: 'SMTP port blocked on host', previewUrl: null, fallbackUrl };
+  }
+
   const mailPayload = {
     from: getFromAddress(),
     to,
@@ -106,7 +187,22 @@ const dispatchEmail = async ({ to, subject, text, html, logTag = 'EMAIL', fallba
   } catch (error) {
     console.error(`[${logTag}] Échec SMTP vers ${to} :`, error.message);
 
-    // Si Gmail/SMTP échoue (ex: Mot de passe d'application Google requis), bascule automatique sur Ethereal
+    // Sur Render gratuit, les ports 25/465/587 sortants expirent (ETIMEDOUT) :
+    // inutile de bloquer aussi sur Ethereal (également sur le port 587).
+    const isPortTimeout =
+      error.code === 'ETIMEDOUT' ||
+      error.code === 'ESOCKET' ||
+      error.code === 'ECONNREFUSED' ||
+      /timeout/i.test(error.message || '');
+
+    if (isPortTimeout && process.env.RENDER === 'true') {
+      smtpPortBlocked = true;
+      console.warn(`[${logTag}] Ports SMTP bloqués sur Render Free — bascule instantanée en mode secours.`);
+      if (fallbackUrl) console.log(`[${logTag}] Lien de secours : ${fallbackUrl}`);
+      return { sent: false, mode: 'fallback', error: error.message, previewUrl: null, fallbackUrl };
+    }
+
+    // Sinon (ex: erreur identifiants SMTP en local), bascule sur Ethereal avec timeout court
     try {
       const ethereal = await getEtherealTransporter();
       const info = await ethereal.sendMail(mailPayload);
