@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import {
   Shield, Users, Compass, Calendar, DollarSign, Star, MessageSquare,
   RefreshCw, Search, Plus, Edit, Trash2, CheckCircle, XCircle,
-  Ban, CheckCheck, Megaphone, X, Upload, Camera, Image, AlertTriangle, MailCheck
+  Ban, CheckCheck, Megaphone, X, Upload, Camera, Image, AlertTriangle, MailCheck, Eye, EyeOff
 } from 'lucide-react';
 import {
   fetchAdminDashboardApi,
@@ -57,6 +57,7 @@ export default function AdminDashboardPage() {
     description: ''
   });
   const [userFormLoading, setUserFormLoading] = useState(false);
+  const [showUserPassword, setShowUserPassword] = useState(false);
 
   // Modale création / édition excursion
   const [excModalOpen, setExcModalOpen] = useState(false);
@@ -1133,8 +1134,23 @@ export default function AdminDashboardPage() {
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block font-bold text-slate-700 mb-1">Mot de passe *</label>
-                  <input type="password" required value={userForm.mot_de_passe} onChange={(e) => setUserForm({ ...userForm, mot_de_passe: e.target.value })}
-                    className="w-full p-2.5 rounded-xl border border-slate-200" />
+                  <div className="relative">
+                    <input
+                      type={showUserPassword ? 'text' : 'password'}
+                      required
+                      value={userForm.mot_de_passe}
+                      onChange={(e) => setUserForm({ ...userForm, mot_de_passe: e.target.value })}
+                      className="w-full p-2.5 pr-10 rounded-xl border border-slate-200"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowUserPassword((prev) => !prev)}
+                      aria-label={showUserPassword ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
+                      className="absolute right-3 top-2.5 text-slate-400 hover:text-slate-600 transition"
+                    >
+                      {showUserPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
                 </div>
                 <div>
                   <label className="block font-bold text-slate-700 mb-1">Téléphone</label>

@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   User, Building, Mail, Lock, Phone,
-  CheckCircle2, AlertCircle, MailCheck, RefreshCw, ExternalLink, ArrowRight, KeyRound
+  CheckCircle2, AlertCircle, MailCheck, RefreshCw, ExternalLink, ArrowRight, KeyRound, Eye, EyeOff
 } from 'lucide-react';
 import { registerUserApi, registerOrganizerApi, resendVerificationApi, verifyEmailCodeApi } from '../services/api';
 import { DeltaLogoMark } from '../components/DeltaLogo';
@@ -22,6 +22,7 @@ export default function RegisterPage() {
     description: ''
   });
 
+  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
@@ -354,13 +355,21 @@ export default function RegisterPage() {
               <div className="relative">
                 <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
                 <input
-                  type="password"
+                  type={showPassword ? 'text' : 'password'}
                   required
                   value={formData.mot_de_passe}
                   onChange={(e) => setFormData({ ...formData, mot_de_passe: e.target.value })}
                   placeholder="••••••••"
-                  className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-slate-200 focus:ring-2 focus:ring-brand-500"
+                  className="w-full pl-9 pr-10 py-2.5 rounded-xl border border-slate-200 focus:ring-2 focus:ring-brand-500"
                 />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
+                  className="absolute right-3 top-3 text-slate-400 hover:text-slate-600 transition"
+                >
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
               </div>
             </div>
 
