@@ -1,6 +1,10 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { MapPin, Calendar, Clock, Star, Users, ArrowRight } from 'lucide-react';
+import {
+  MapPin, Calendar, Clock, Star, Users, ArrowRight,
+  Bus, Utensils, Backpack, Navigation, ShieldCheck, CheckCircle2
+} from 'lucide-react';
+import { resolveAssetUrl } from '../services/api';
 
 export default function ExcursionCard({ excursion }) {
   const getTypeBadge = (type) => {
@@ -44,15 +48,43 @@ export default function ExcursionCard({ excursion }) {
       })
     : '';
 
+  const formattedDeadline = excursion.date_limite_annulation
+    ? new Date(excursion.date_limite_annulation).toLocaleDateString('fr-FR', {
+        day: 'numeric',
+        month: 'short'
+      })
+    : '';
+
   const placesRestantes = excursion.places_restantes ?? excursion.nb_places_restantes ?? 0;
   const isComplet = placesRestantes <= 0;
+
+  const extraIncludes = (excursion.autres_inclus || '')
+    .split(',')
+    .map((item) => item.trim())
+    .filter(Boolean);
+
+  const hasAnyIncluded =
+    Boolean(excursion.inclus_transport) ||
+    Boolean(excursion.inclus_repas) ||
+    Boolean(excursion.inclus_equipement) ||
+    extraIncludes.length > 0;
+
+  const cancellationText =
+    excursion.conditions_annulation?.trim() ||
+    (formattedDeadline
+      ? `Annulation gratuite jusqu'au ${formattedDeadline}`
+      : 'Annulation gratuite jusqu’à 24h avant le départ');
+
+  const photoSrc =
+    resolveAssetUrl(excursion.photo) ||
+    'https://images.unsplash.com/photo-1551632811-561732d1e306?auto=format&fit=crop&w=800&q=80';
 
   return (
     <div className="bg-white rounded-2xl overflow-hidden border border-slate-200/80 shadow-xs hover:shadow-xl hover:-translate-y-1 transition-all duration-300 flex flex-col group">
       {/* Image container */}
       <div className="relative h-48 sm:h-52 overflow-hidden bg-slate-100">
         <img
-          src={excursion.photo || 'https://images.unsplash.com/photo-1551632811-561732d1e306?auto=format&fit=crop&w=800&q=80'}
+          src={photoSrc}
           alt={excursion.titre}
           className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
           loading="lazy"
@@ -114,10 +146,74 @@ export default function ExcursionCard({ excursion }) {
               <span>{excursion.note_moyenne ? Number(excursion.note_moyenne).toFixed(1) : '5.0'}</span>
             </div>
           </div>
+
+          {/* Détails pratiques avant réservation (Inclus + Point de RDV + Conditions d'annulation) */}
+          <div className="bg-slate-50/90 border border-slate-100 rounded-xl p-2.5 space-y-2 mb-3">
+            {/* Ce qui est inclus */}
+            {hasAnyIncluded && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                {excursion.inclus_transport && (
+                  <span className="inline-flex items-center gap-1 text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200/70 px-2 py-0.5 rounded-md">
+                    <Bus className="w-3 h-3 shrink-0" /> Transport
+                  </span>
+                )}
+                {excursion.inclus_repas && (
+                  <span className="inline-flex items-center gap-1 text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200/70 px-2 py-0.5 rounded-md">
+                    <Utensils className="w-3 h-3 shrink-0" /> Repas
+                  </span>
+                )}
+                {excursion.inclus_equipement && (
+                  <span className="inline-flex items-center gap-1 text-[10px] font-bold bg-sky-50 text-sky-700 border border-sky-200/70 px-2 py-0.5 rounded-md">
+                    <Backpack className="w-3 h-3 shrink-0" /> Équipement
+                  </span>
+                )}
+                {extraIncludes.slice(0, 2).map((item, idx) => (
+                  <span
+                    key={idx}
+                    className="inline-flex items-center gap-1 text-[10px] font-semibold bg-white text-slate-700 border border-slate-200 px-2 py-0.5 rounded-md max-w-[140px] truncate"
+                    title={item}
+                  >
+                    <CheckCircle2 className="w-2.5 h-2.5 text-brand-600 shrink-0" />
+                    <span className="truncate">{item}</span>
+                  </span>
+                ))}
+                {extraIncludes.length > 2 && (
+                  <span
+                    className="text-[10px] font-bold text-slate-500 px-1"
+                    title={extraIncludes.slice(2).join(', ')}
+                  >
+                    +{extraIncludes.length - 2}
+                  </span>
+                )}
+              </div>
+            )}
+
+            {/* Point de rendez-vous exact */}
+            {excursion.point_rendez_vous && (
+              <div
+                className="flex items-start gap-1.5 text-[11px] text-slate-700 leading-snug"
+                title={excursion.point_rendez_vous}
+              >
+                <Navigation className="w-3.5 h-3.5 text-brand-600 shrink-0 mt-0.5" />
+                <span className="line-clamp-1">
+                  <strong className="text-slate-800">RDV :</strong> {excursion.point_rendez_vous}
+                </span>
+              </div>
+            )}
+
+            {/* Conditions d'annulation */}
+            <div
+              className="flex items-start gap-1.5 text-[11px] text-emerald-800 leading-snug"
+              title={cancellationText}
+            >
+              <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
+              <span className="line-clamp-2">{cancellationText}</span>
+            </div>
+          </div>
         </div>
 
         {/* Footer price & CTA */}
-        <div className="pt-3 border-t border-slate-100 flex items-center justify-between mt-2">
+        <div className="pt-3 border-t border-slate-100 flex items-center justify-between mt-1">
           <div>
             <span className="text-[10px] text-slate-400 uppercase font-semibold block">Prix / pers.</span>
             <span className="text-lg font-black text-slate-900">

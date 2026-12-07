@@ -64,6 +64,12 @@ model Excursion {
   nb_places_restantes Int
   prix                   Float
   photo                  String?       @db.VarChar(255)
+  point_rendez_vous      String?       @db.VarChar(255)
+  inclus_transport       Boolean       @default(false)
+  inclus_repas           Boolean       @default(false)
+  inclus_equipement      Boolean       @default(false)
+  autres_inclus          String?       @db.VarChar(255)
+  conditions_annulation  String?       @db.Text
   statut                 String        @default("actif") @db.VarChar(20) // "actif", "annule", "termine"
   date_limite_annulation DateTime?
   rappel_envoye          Boolean       @default(false)

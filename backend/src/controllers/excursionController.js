@@ -2,6 +2,8 @@ const prisma = require('../prisma');
 const { sendNotification } = require('../services/notificationService');
 const { sendExcursionCancelledEmail, sendExcursionReminderEmail } = require('../services/emailService');
 
+const parseBool = (val) => val === true || val === 'true' || val === '1' || val === 1;
+
 // SF-10: Recherche d'excursions (Public)
 const rechercheExcursions = async (req, res) => {
   try {
@@ -81,6 +83,12 @@ const rechercheExcursions = async (req, res) => {
         duree_minutes: exc.duree_minutes,
         difficulte: exc.difficulte,
         photo: exc.photo,
+        point_rendez_vous: exc.point_rendez_vous,
+        inclus_transport: exc.inclus_transport,
+        inclus_repas: exc.inclus_repas,
+        inclus_equipement: exc.inclus_equipement,
+        autres_inclus: exc.autres_inclus,
+        conditions_annulation: exc.conditions_annulation,
         organisateur: exc.organisateur.nom_structure || `${exc.organisateur.utilisateur.prenom} ${exc.organisateur.utilisateur.nom}`,
         organisateur_id: exc.organisateur_id,
         note_moyenne: parseFloat(avgAvis)
@@ -152,7 +160,13 @@ const createExcursion = async (req, res) => {
       nb_places,
       prix,
       photo,
-      date_limite_annulation
+      date_limite_annulation,
+      point_rendez_vous,
+      inclus_transport,
+      inclus_repas,
+      inclus_equipement,
+      autres_inclus,
+      conditions_annulation
     } = req.body;
 
     if (!titre || !type || !description || !lieu || !date || !nb_places || prix === undefined) {
@@ -195,6 +209,12 @@ const createExcursion = async (req, res) => {
         nb_places_restantes: places,
         prix: parsedPrix,
         photo: photoUrl || null,
+        point_rendez_vous: point_rendez_vous ? point_rendez_vous.trim() : null,
+        inclus_transport: parseBool(inclus_transport),
+        inclus_repas: parseBool(inclus_repas),
+        inclus_equipement: parseBool(inclus_equipement),
+        autres_inclus: autres_inclus ? autres_inclus.trim() : null,
+        conditions_annulation: conditions_annulation ? conditions_annulation.trim() : null,
         statut: 'actif'
       }
     });
@@ -215,7 +235,25 @@ const createExcursion = async (req, res) => {
 const updateExcursion = async (req, res) => {
   try {
     const id = parseInt(req.params.id, 10);
-    const { titre, description, lieu, prix, nb_places, date, heure, duree, difficulte, photo, date_limite_annulation } = req.body;
+    const {
+      titre,
+      description,
+      lieu,
+      prix,
+      nb_places,
+      date,
+      heure,
+      duree,
+      difficulte,
+      photo,
+      date_limite_annulation,
+      point_rendez_vous,
+      inclus_transport,
+      inclus_repas,
+      inclus_equipement,
+      autres_inclus,
+      conditions_annulation
+    } = req.body;
 
     const excursion = await prisma.excursion.findUnique({
       where: { id },
@@ -256,6 +294,12 @@ const updateExcursion = async (req, res) => {
     if (difficulte) updateData.difficulte = difficulte;
     if (photo) updateData.photo = photo;
     if (req.file) updateData.photo = `/uploads/${req.file.filename}`;
+    if (point_rendez_vous !== undefined) updateData.point_rendez_vous = point_rendez_vous ? point_rendez_vous.trim() : null;
+    if (inclus_transport !== undefined) updateData.inclus_transport = parseBool(inclus_transport);
+    if (inclus_repas !== undefined) updateData.inclus_repas = parseBool(inclus_repas);
+    if (inclus_equipement !== undefined) updateData.inclus_equipement = parseBool(inclus_equipement);
+    if (autres_inclus !== undefined) updateData.autres_inclus = autres_inclus ? autres_inclus.trim() : null;
+    if (conditions_annulation !== undefined) updateData.conditions_annulation = conditions_annulation ? conditions_annulation.trim() : null;
 
     const updated = await prisma.excursion.update({
       where: { id },

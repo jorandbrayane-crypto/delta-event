@@ -15,6 +15,7 @@ const adminRoutes = require('./routes/adminRoutes');
 const excursionController = require('./controllers/excursionController');
 const { initSocketIO } = require('./services/notificationService');
 const { startCronJobs } = require('./services/cronService');
+const { ensureExcursionPracticalDetails } = require('./services/bootstrapService');
 
 const app = express();
 const server = http.createServer(app);
@@ -73,5 +74,6 @@ server.listen(PORT, () => {
   console.log(` Serveur API Excursions démarré sur http://localhost:${PORT}`);
   console.log(` WebSocket Socket.io prêt`);
   startCronJobs();
+  ensureExcursionPracticalDetails();
   console.log(`===============================================`);
 });

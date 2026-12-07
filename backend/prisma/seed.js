@@ -124,6 +124,13 @@ async function main() {
       nb_places_restantes: 16,
       prix: 15000,
       photo: 'https://images.unsplash.com/photo-1551632811-561732d1e306?auto=format&fit=crop&w=900&q=80',
+      point_rendez_vous: 'Entrée principale des Cascades de Man (15 min avant le départ)',
+      inclus_transport: true,
+      inclus_repas: true,
+      inclus_equipement: true,
+      autres_inclus: 'Guide de montagne certifié, Eau minérale, Bâtons de marche',
+      conditions_annulation: 'Annulation gratuite jusqu’à 24h avant le départ. Au-delà, aucun remboursement sauf report météo.',
+      date_limite_annulation: new Date('2026-12-14T07:30:00Z'),
       statut: 'actif'
     }
   });
@@ -144,6 +151,13 @@ async function main() {
       nb_places_restantes: 26,
       prix: 8000,
       photo: 'https://images.unsplash.com/photo-1518684079-3c830dcef090?auto=format&fit=crop&w=900&q=80',
+      point_rendez_vous: 'Parvis du Musée National du Costume, Quartier France',
+      inclus_transport: false,
+      inclus_repas: false,
+      inclus_equipement: false,
+      autres_inclus: 'Entrée au musée, Guide historien, Rafraîchissement',
+      conditions_annulation: 'Annulation gratuite jusqu’à 48h avant la visite.',
+      date_limite_annulation: new Date('2026-11-28T09:00:00Z'),
       statut: 'actif'
     }
   });
@@ -164,6 +178,13 @@ async function main() {
       nb_places_restantes: 22,
       prix: 6000,
       photo: 'https://images.unsplash.com/photo-1517457373958-b7bdd4587205?auto=format&fit=crop&w=900&q=80',
+      point_rendez_vous: 'Portail principal du Parc National du Banco (Parking visiteurs)',
+      inclus_transport: false,
+      inclus_repas: true,
+      inclus_equipement: true,
+      autres_inclus: 'Pique-nique local, Nattes & glacières, Guide écologique',
+      conditions_annulation: 'Annulation gratuite jusqu’à 24h avant le départ. Report gratuit en cas de forte pluie.',
+      date_limite_annulation: new Date('2026-12-04T10:00:00Z'),
       statut: 'actif'
     }
   });
@@ -184,6 +205,13 @@ async function main() {
       nb_places_restantes: 15,
       prix: 12000,
       photo: 'https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?auto=format&fit=crop&w=900&q=80',
+      point_rendez_vous: 'Place Jean-Paul II (départ navette 4×4 à 07h45)',
+      inclus_transport: true,
+      inclus_repas: true,
+      inclus_equipement: true,
+      autres_inclus: 'Navette 4×4 A/R, Trousse de secours, Collation énergétique',
+      conditions_annulation: 'Annulation gratuite jusqu’à 48h avant le trek. Non remboursable après la date limite.',
+      date_limite_annulation: new Date('2026-12-08T08:00:00Z'),
       statut: 'actif'
     }
   });
@@ -204,6 +232,13 @@ async function main() {
       nb_places_restantes: 40,
       prix: 18000,
       photo: 'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=900&q=80',
+      point_rendez_vous: 'Embarcadère d’Assinie-Mafia (accueil dès 10h30)',
+      inclus_transport: true,
+      inclus_repas: true,
+      inclus_equipement: true,
+      autres_inclus: 'Pirogue motorisée A/R, Grillades fruits de mer, Gilets de sauvetage',
+      conditions_annulation: 'Annulation gratuite jusqu’à 48h avant l’embarquement. Remboursement intégral si météo défavorable.',
+      date_limite_annulation: new Date('2026-12-18T11:00:00Z'),
       statut: 'actif'
     }
   });

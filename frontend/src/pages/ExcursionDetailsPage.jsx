@@ -2,9 +2,10 @@ import React, { useState, useEffect } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import {
   MapPin, Calendar, Clock, Star, Users, ArrowLeft, ShieldCheck,
-  CheckCircle, AlertCircle, MessageSquare, Send, Sparkles, AlertTriangle
+  CheckCircle, AlertCircle, MessageSquare, Send, Sparkles, AlertTriangle,
+  Bus, Utensils, Backpack, Navigation, XCircle
 } from 'lucide-react';
-import { fetchExcursionById, createReservation, submitReview } from '../services/api';
+import { fetchExcursionById, createReservation, submitReview, resolveAssetUrl } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 
 export default function ExcursionDetailsPage() {
@@ -205,7 +206,7 @@ export default function ExcursionDetailsPage() {
           {/* Hero Image */}
           <div className="rounded-3xl overflow-hidden shadow-md bg-slate-100 h-72 sm:h-96">
             <img
-              src={excursion.photo || 'https://images.unsplash.com/photo-1551632811-561732d1e306?auto=format&fit=crop&w=1200&q=80'}
+              src={resolveAssetUrl(excursion.photo) || 'https://images.unsplash.com/photo-1551632811-561732d1e306?auto=format&fit=crop&w=1200&q=80'}
               alt={excursion.titre}
               className="w-full h-full object-cover"
             />
@@ -238,12 +239,135 @@ export default function ExcursionDetailsPage() {
             </div>
           </div>
 
+          {/* Détails pratiques avant réservation */}
+          <div className="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200/80 shadow-xs space-y-5">
+            <div className="flex items-center gap-2">
+              <Sparkles className="w-5 h-5 text-brand-600" />
+              <h2 className="text-lg font-bold text-slate-900">Détails pratiques &amp; Inclus dans le tarif</h2>
+            </div>
+
+            {/* Point de rendez-vous exact */}
+            <div className="p-4 rounded-2xl bg-brand-50/70 border border-brand-200/70 flex items-start gap-3">
+              <div className="w-9 h-9 rounded-xl bg-brand-600 text-white flex items-center justify-center shrink-0">
+                <Navigation className="w-4 h-4" />
+              </div>
+              <div>
+                <span className="text-[11px] font-bold uppercase tracking-wider text-brand-700 block">
+                  Point de rendez-vous exact
+                </span>
+                <p className="text-sm font-bold text-slate-900 mt-0.5">
+                  {excursion.point_rendez_vous || `${excursion.lieu} — Lieu exact communiqué par l'organisateur`}
+                </p>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Heure de départ : <strong>{excursion.heure_debut}</strong> · Arrivée conseillée 15 min avant
+                </p>
+              </div>
+            </div>
+
+            {/* Prestations incluses */}
+            <div>
+              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3">
+                Ce qui est compris dans le tarif ({Number(excursion.prix).toLocaleString('fr-FR')} FCFA / pers.)
+              </h3>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className={`p-3.5 rounded-2xl border flex items-center gap-3 ${
+                  excursion.inclus_transport
+                    ? 'bg-emerald-50/70 border-emerald-200 text-emerald-900'
+                    : 'bg-slate-50 border-slate-200/70 text-slate-400'
+                }`}>
+                  <Bus className={`w-5 h-5 shrink-0 ${excursion.inclus_transport ? 'text-emerald-600' : 'text-slate-300'}`} />
+                  <div className="text-xs">
+                    <span className="font-bold block">Transport</span>
+                    <span className="text-[11px] inline-flex items-center gap-1">
+                      {excursion.inclus_transport ? (
+                        <><CheckCircle className="w-3 h-3 text-emerald-600" /> Inclus</>
+                      ) : (
+                        <><XCircle className="w-3 h-3 text-slate-400" /> Non inclus</>
+                      )}
+                    </span>
+                  </div>
+                </div>
+
+                <div className={`p-3.5 rounded-2xl border flex items-center gap-3 ${
+                  excursion.inclus_repas
+                    ? 'bg-amber-50/70 border-amber-200 text-amber-950'
+                    : 'bg-slate-50 border-slate-200/70 text-slate-400'
+                }`}>
+                  <Utensils className={`w-5 h-5 shrink-0 ${excursion.inclus_repas ? 'text-amber-600' : 'text-slate-300'}`} />
+                  <div className="text-xs">
+                    <span className="font-bold block">Repas / Collation</span>
+                    <span className="text-[11px] inline-flex items-center gap-1">
+                      {excursion.inclus_repas ? (
+                        <><CheckCircle className="w-3 h-3 text-emerald-600" /> Inclus</>
+                      ) : (
+                        <><XCircle className="w-3 h-3 text-slate-400" /> Non inclus</>
+                      )}
+                    </span>
+                  </div>
+                </div>
+
+                <div className={`p-3.5 rounded-2xl border flex items-center gap-3 ${
+                  excursion.inclus_equipement
+                    ? 'bg-sky-50/70 border-sky-200 text-sky-950'
+                    : 'bg-slate-50 border-slate-200/70 text-slate-400'
+                }`}>
+                  <Backpack className={`w-5 h-5 shrink-0 ${excursion.inclus_equipement ? 'text-sky-600' : 'text-slate-300'}`} />
+                  <div className="text-xs">
+                    <span className="font-bold block">Équipement</span>
+                    <span className="text-[11px] inline-flex items-center gap-1">
+                      {excursion.inclus_equipement ? (
+                        <><CheckCircle className="w-3 h-3 text-emerald-600" /> Fourni</>
+                      ) : (
+                        <><XCircle className="w-3 h-3 text-slate-400" /> À prévoir</>
+                      )}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {excursion.autres_inclus && (
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {excursion.autres_inclus.split(',').map((item) => item.trim()).filter(Boolean).map((item, idx) => (
+                    <span
+                      key={idx}
+                      className="inline-flex items-center gap-1.5 text-xs font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200 px-3 py-1 rounded-full"
+                    >
+                      <CheckCircle className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                      {item}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Conditions d'annulation détaillées */}
+            <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 flex items-start gap-3">
+              <ShieldCheck className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
+              <div className="space-y-1 text-xs">
+                <span className="font-bold text-slate-900 uppercase tracking-wider block">
+                  Conditions d&apos;annulation détaillées
+                </span>
+                <p className="text-slate-600 leading-relaxed">
+                  {excursion.conditions_annulation ||
+                    (excursion.date_limite_annulation
+                      ? `Annulation gratuite possible jusqu'au ${new Date(excursion.date_limite_annulation).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}. Passé ce délai, la réservation ne peut plus être annulée en ligne.`
+                      : 'Annulation gratuite possible jusqu’à 24h avant le départ.')}
+                </p>
+                {excursion.date_limite_annulation && (
+                  <p className="text-[11px] font-semibold text-brand-700">
+                    Date limite enregistrée : {new Date(excursion.date_limite_annulation).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })}
+                  </p>
+                )}
+              </div>
+            </div>
+          </div>
+
           {/* ORGANIZER CARD (SF-12 LINK) */}
           <div className="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200/80 shadow-xs flex flex-col sm:flex-row items-center justify-between gap-6">
             <div className="flex items-center gap-4 text-center sm:text-left">
               <div className="w-16 h-16 rounded-2xl bg-brand-100 text-brand-800 flex items-center justify-center font-bold text-xl overflow-hidden shrink-0">
                 {excursion.organisateur?.utilisateur?.photo ? (
-                  <img src={excursion.organisateur.utilisateur.photo} alt="Organisateur" className="w-full h-full object-cover" />
+                  <img src={resolveAssetUrl(excursion.organisateur.utilisateur.photo)} alt="Organisateur" className="w-full h-full object-cover" />
                 ) : (
                   excursion.organisateur?.nom_structure?.[0] || 'O'
                 )}
@@ -487,17 +611,24 @@ export default function ExcursionDetailsPage() {
                   {bookingLoading ? 'Validation en cours...' : isLoggedIn ? `Confirmer la réservation (${totalAmount.toLocaleString('fr-FR')} FCFA)` : 'Se connecter pour réserver'}
                 </button>
 
-                <p className="text-[11px] text-center text-slate-400">
-                  Confirmation immédiate •{' '}
-                  {excursion.date_limite_annulation
-                    ? `Annulation possible jusqu'au ${new Date(excursion.date_limite_annulation).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' })}`
-                    : 'Annulation possible avant la date limite'}
+                <p className="text-[11px] text-center text-slate-500 leading-relaxed">
+                  {excursion.conditions_annulation
+                    ? excursion.conditions_annulation
+                    : excursion.date_limite_annulation
+                      ? `Confirmation immédiate • Annulation possible jusqu'au ${new Date(excursion.date_limite_annulation).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' })}`
+                      : 'Confirmation immédiate • Annulation possible avant la date limite'}
                 </p>
               </form>
             )}
 
-            {/* Quick Guarantees */}
+            {/* Quick Guarantees & Meeting Point */}
             <div className="pt-4 border-t border-slate-100 space-y-2 text-xs text-slate-500">
+              {excursion.point_rendez_vous && (
+                <div className="flex items-start gap-2 text-slate-700">
+                  <Navigation className="w-4 h-4 text-brand-600 shrink-0 mt-0.5" />
+                  <span><strong>RDV :</strong> {excursion.point_rendez_vous}</span>
+                </div>
+              )}
               <div className="flex items-center gap-2">
                 <CheckCircle className="w-4 h-4 text-emerald-500 shrink-0" />
                 <span>Vérification de disponibilité en temps réel</span>

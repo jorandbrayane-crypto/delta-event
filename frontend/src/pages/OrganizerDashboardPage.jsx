@@ -101,6 +101,12 @@ export default function OrganizerDashboardPage() {
     type: 'randonnee',
     description: '',
     lieu: '',
+    point_rendez_vous: '',
+    inclus_transport: false,
+    inclus_repas: false,
+    inclus_equipement: false,
+    autres_inclus: '',
+    conditions_annulation: '',
     date: '',
     date_limite_annulation: '',
     heure: '08:00',
@@ -155,6 +161,12 @@ export default function OrganizerDashboardPage() {
       type: 'randonnee',
       description: '',
       lieu: '',
+      point_rendez_vous: '',
+      inclus_transport: false,
+      inclus_repas: false,
+      inclus_equipement: false,
+      autres_inclus: '',
+      conditions_annulation: 'Annulation gratuite jusqu’à 24h avant le départ.',
       date: defaultDate.toISOString().split('T')[0],
       date_limite_annulation: defaultDeadline.toISOString().split('T')[0],
       heure: '08:00',
@@ -181,6 +193,12 @@ export default function OrganizerDashboardPage() {
       type: exc.type,
       description: exc.description,
       lieu: exc.lieu,
+      point_rendez_vous: exc.point_rendez_vous || '',
+      inclus_transport: Boolean(exc.inclus_transport),
+      inclus_repas: Boolean(exc.inclus_repas),
+      inclus_equipement: Boolean(exc.inclus_equipement),
+      autres_inclus: exc.autres_inclus || '',
+      conditions_annulation: exc.conditions_annulation || '',
       date: new Date(exc.date_excursion).toISOString().split('T')[0],
       date_limite_annulation: exc.date_limite_annulation
         ? new Date(exc.date_limite_annulation).toISOString().split('T')[0]
@@ -214,6 +232,12 @@ export default function OrganizerDashboardPage() {
     fd.append('difficulte', formData.difficulte);
     fd.append('nb_places', formData.nb_places);
     fd.append('prix', formData.prix);
+    fd.append('point_rendez_vous', formData.point_rendez_vous || '');
+    fd.append('inclus_transport', String(Boolean(formData.inclus_transport)));
+    fd.append('inclus_repas', String(Boolean(formData.inclus_repas)));
+    fd.append('inclus_equipement', String(Boolean(formData.inclus_equipement)));
+    fd.append('autres_inclus', formData.autres_inclus || '');
+    fd.append('conditions_annulation', formData.conditions_annulation || '');
     if (photoFile) fd.append('photo', photoFile);
     return fd;
   };
@@ -406,6 +430,93 @@ export default function OrganizerDashboardPage() {
         <input type="number" min="0" required value={formData.prix}
           onChange={(e) => setFormData({ ...formData, prix: e.target.value })}
           className="w-full p-2.5 rounded-xl border border-slate-200 focus:ring-2 focus:ring-brand-500" />
+      </div>
+
+      {/* Détails pratiques affichés avant réservation */}
+      <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-3">
+        <span className="block text-[11px] font-extrabold uppercase tracking-wider text-brand-700">
+          Détails pratiques (visibles avant réservation)
+        </span>
+
+        <div>
+          <label className="block font-bold text-slate-700 mb-1">Point de rendez-vous exact</label>
+          <input
+            type="text"
+            value={formData.point_rendez_vous}
+            onChange={(e) => setFormData({ ...formData, point_rendez_vous: e.target.value })}
+            placeholder="Ex : Parking du Front de Mer / Gare routière (15 min avant)"
+            className="w-full p-2.5 rounded-xl border border-slate-200 bg-white focus:ring-2 focus:ring-brand-500"
+          />
+        </div>
+
+        <div>
+          <label className="block font-bold text-slate-700 mb-1.5">Inclus dans le tarif</label>
+          <div className="grid grid-cols-3 gap-2">
+            <label className={`flex items-center justify-center gap-1.5 p-2 rounded-xl border cursor-pointer font-bold transition ${
+              formData.inclus_transport
+                ? 'bg-emerald-50 border-emerald-400 text-emerald-800'
+                : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-100'
+            }`}>
+              <input
+                type="checkbox"
+                checked={formData.inclus_transport}
+                onChange={(e) => setFormData({ ...formData, inclus_transport: e.target.checked })}
+                className="accent-emerald-600"
+              />
+              <span>🚌 Transport</span>
+            </label>
+
+            <label className={`flex items-center justify-center gap-1.5 p-2 rounded-xl border cursor-pointer font-bold transition ${
+              formData.inclus_repas
+                ? 'bg-amber-50 border-amber-400 text-amber-900'
+                : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-100'
+            }`}>
+              <input
+                type="checkbox"
+                checked={formData.inclus_repas}
+                onChange={(e) => setFormData({ ...formData, inclus_repas: e.target.checked })}
+                className="accent-amber-600"
+              />
+              <span>🍽️ Repas</span>
+            </label>
+
+            <label className={`flex items-center justify-center gap-1.5 p-2 rounded-xl border cursor-pointer font-bold transition ${
+              formData.inclus_equipement
+                ? 'bg-sky-50 border-sky-400 text-sky-900'
+                : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-100'
+            }`}>
+              <input
+                type="checkbox"
+                checked={formData.inclus_equipement}
+                onChange={(e) => setFormData({ ...formData, inclus_equipement: e.target.checked })}
+                className="accent-sky-600"
+              />
+              <span>🎒 Équipement</span>
+            </label>
+          </div>
+        </div>
+
+        <div>
+          <label className="block font-bold text-slate-700 mb-1">Autres éléments inclus (séparés par virgule)</label>
+          <input
+            type="text"
+            value={formData.autres_inclus}
+            onChange={(e) => setFormData({ ...formData, autres_inclus: e.target.value })}
+            placeholder="Ex : Guide certifié, Eau minérale, Photos souvenirs, Assurance"
+            className="w-full p-2.5 rounded-xl border border-slate-200 bg-white focus:ring-2 focus:ring-brand-500"
+          />
+        </div>
+
+        <div>
+          <label className="block font-bold text-slate-700 mb-1">Conditions d&apos;annulation détaillées</label>
+          <textarea
+            rows={2}
+            value={formData.conditions_annulation}
+            onChange={(e) => setFormData({ ...formData, conditions_annulation: e.target.value })}
+            placeholder="Ex : Annulation gratuite jusqu’à 48h avant le départ. Report offert en cas de mauvaise météo."
+            className="w-full p-2.5 rounded-xl border border-slate-200 bg-white focus:ring-2 focus:ring-brand-500 resize-none"
+          />
+        </div>
       </div>
 
       <PhotoPicker
@@ -784,7 +895,7 @@ export default function OrganizerDashboardPage() {
       {/* MODAL CRÉER (SF-06) */}
       {createModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm overflow-y-auto">
-          <div className="bg-white rounded-3xl max-w-xl w-full p-6 sm:p-8 shadow-2xl space-y-4 my-8">
+          <div className="bg-white rounded-3xl max-w-xl w-full max-h-[90vh] overflow-y-auto p-6 sm:p-8 shadow-2xl space-y-4 my-4">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div>
                 <h3 className="text-lg font-extrabold text-slate-900">Créer une excursion</h3>
@@ -803,7 +914,7 @@ export default function OrganizerDashboardPage() {
       {/* MODAL MODIFIER (SF-07) */}
       {editModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm overflow-y-auto">
-          <div className="bg-white rounded-3xl max-w-xl w-full p-6 sm:p-8 shadow-2xl space-y-4 my-8">
+          <div className="bg-white rounded-3xl max-w-xl w-full max-h-[90vh] overflow-y-auto p-6 sm:p-8 shadow-2xl space-y-4 my-4">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div>
                 <h3 className="text-lg font-extrabold text-slate-900">Modifier l'excursion</h3>

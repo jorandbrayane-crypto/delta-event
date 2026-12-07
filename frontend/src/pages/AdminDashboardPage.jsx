@@ -68,6 +68,12 @@ export default function AdminDashboardPage() {
     type: 'randonnee',
     description: '',
     lieu: '',
+    point_rendez_vous: '',
+    inclus_transport: false,
+    inclus_repas: false,
+    inclus_equipement: false,
+    autres_inclus: '',
+    conditions_annulation: '',
     date: '',
     date_limite_annulation: '',
     heure: '08:00',
@@ -188,6 +194,12 @@ export default function AdminDashboardPage() {
       type: 'randonnee',
       description: '',
       lieu: '',
+      point_rendez_vous: '',
+      inclus_transport: false,
+      inclus_repas: false,
+      inclus_equipement: false,
+      autres_inclus: '',
+      conditions_annulation: 'Annulation gratuite jusqu’à 24h avant le départ.',
       date: defaultDate.toISOString().split('T')[0],
       date_limite_annulation: defaultDeadline.toISOString().split('T')[0],
       heure: '08:00',
@@ -209,6 +221,12 @@ export default function AdminDashboardPage() {
       type: exc.type,
       description: exc.description,
       lieu: exc.lieu,
+      point_rendez_vous: exc.point_rendez_vous || '',
+      inclus_transport: Boolean(exc.inclus_transport),
+      inclus_repas: Boolean(exc.inclus_repas),
+      inclus_equipement: Boolean(exc.inclus_equipement),
+      autres_inclus: exc.autres_inclus || '',
+      conditions_annulation: exc.conditions_annulation || '',
       date: new Date(exc.date_excursion).toISOString().split('T')[0],
       date_limite_annulation: exc.date_limite_annulation
         ? new Date(exc.date_limite_annulation).toISOString().split('T')[0]
@@ -238,8 +256,22 @@ export default function AdminDashboardPage() {
     try {
       setExcFormLoading(true);
       const fd = new FormData();
+      const alwaysSendKeys = new Set([
+        'point_rendez_vous',
+        'autres_inclus',
+        'conditions_annulation',
+        'inclus_transport',
+        'inclus_repas',
+        'inclus_equipement'
+      ]);
       Object.entries(excForm).forEach(([k, v]) => {
-        if (v !== '' && v !== null && v !== undefined) fd.append(k, v);
+        if (typeof v === 'boolean') {
+          fd.append(k, String(v));
+        } else if (alwaysSendKeys.has(k)) {
+          fd.append(k, v || '');
+        } else if (v !== '' && v !== null && v !== undefined) {
+          fd.append(k, v);
+        }
       });
       if (excPhotoFile) fd.append('photo', excPhotoFile);
 
@@ -1192,7 +1224,7 @@ export default function AdminDashboardPage() {
          ═══════════════════════════════════════════════════════════════════════ */}
       {excModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm overflow-y-auto">
-          <div className="bg-white rounded-3xl max-w-xl w-full p-6 sm:p-8 shadow-2xl space-y-4 my-8">
+          <div className="bg-white rounded-3xl max-w-xl w-full max-h-[90vh] overflow-y-auto p-6 sm:p-8 shadow-2xl space-y-4 my-4">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <h3 className="text-lg font-extrabold text-slate-900">
                 {editingExc ? "Modifier l'excursion" : 'Créer une excursion'}
@@ -1282,6 +1314,68 @@ export default function AdminDashboardPage() {
                   <label className="block font-bold text-slate-700 mb-1">Prix (FCFA) *</label>
                   <input type="number" min="0" required value={excForm.prix} onChange={(e) => setExcForm({ ...excForm, prix: e.target.value })}
                     className="w-full p-2.5 rounded-xl border border-slate-200" />
+                </div>
+              </div>
+
+              {/* Détails pratiques avant réservation */}
+              <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-2.5">
+                <span className="block text-[11px] font-extrabold uppercase tracking-wider text-brand-700">
+                  Détails pratiques (visibles avant réservation)
+                </span>
+
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Point de rendez-vous exact</label>
+                  <input
+                    value={excForm.point_rendez_vous}
+                    onChange={(e) => setExcForm({ ...excForm, point_rendez_vous: e.target.value })}
+                    placeholder="Ex : Parking du Front de Mer (15 min avant)"
+                    className="w-full p-2.5 rounded-xl border border-slate-200 bg-white"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Inclus dans le tarif</label>
+                  <div className="grid grid-cols-3 gap-2">
+                    <label className={`flex items-center justify-center gap-1.5 p-2 rounded-xl border cursor-pointer font-bold ${
+                      excForm.inclus_transport ? 'bg-emerald-50 border-emerald-400 text-emerald-800' : 'bg-white border-slate-200 text-slate-600'
+                    }`}>
+                      <input type="checkbox" checked={excForm.inclus_transport} onChange={(e) => setExcForm({ ...excForm, inclus_transport: e.target.checked })} className="accent-emerald-600" />
+                      <span>🚌 Transport</span>
+                    </label>
+                    <label className={`flex items-center justify-center gap-1.5 p-2 rounded-xl border cursor-pointer font-bold ${
+                      excForm.inclus_repas ? 'bg-amber-50 border-amber-400 text-amber-900' : 'bg-white border-slate-200 text-slate-600'
+                    }`}>
+                      <input type="checkbox" checked={excForm.inclus_repas} onChange={(e) => setExcForm({ ...excForm, inclus_repas: e.target.checked })} className="accent-amber-600" />
+                      <span>🍽️ Repas</span>
+                    </label>
+                    <label className={`flex items-center justify-center gap-1.5 p-2 rounded-xl border cursor-pointer font-bold ${
+                      excForm.inclus_equipement ? 'bg-sky-50 border-sky-400 text-sky-900' : 'bg-white border-slate-200 text-slate-600'
+                    }`}>
+                      <input type="checkbox" checked={excForm.inclus_equipement} onChange={(e) => setExcForm({ ...excForm, inclus_equipement: e.target.checked })} className="accent-sky-600" />
+                      <span>🎒 Équipement</span>
+                    </label>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Autres éléments inclus (séparés par virgule)</label>
+                  <input
+                    value={excForm.autres_inclus}
+                    onChange={(e) => setExcForm({ ...excForm, autres_inclus: e.target.value })}
+                    placeholder="Ex : Guide certifié, Eau minérale, Photos souvenirs"
+                    className="w-full p-2.5 rounded-xl border border-slate-200 bg-white"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Conditions d&apos;annulation détaillées</label>
+                  <textarea
+                    rows={2}
+                    value={excForm.conditions_annulation}
+                    onChange={(e) => setExcForm({ ...excForm, conditions_annulation: e.target.value })}
+                    placeholder="Ex : Annulation gratuite jusqu’à 48h avant le départ."
+                    className="w-full p-2.5 rounded-xl border border-slate-200 bg-white resize-none"
+                  />
                 </div>
               </div>
 
