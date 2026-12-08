@@ -243,7 +243,8 @@ const createReservation = async (req, res) => {
           telephonePaiement: paymentInfo?.telephone || null,
           referenceTransaction: paymentInfo?.reference || null,
           datePaiement: paymentInfo?.datePaiement || resultat.reservation.created_at,
-          pdfBuffer
+          pdfBuffer,
+          frontendUrl: req.headers.origin || null
         });
       })().catch((err) => console.error('Erreur envoi email réservation:', err.message));
     }
@@ -392,7 +393,8 @@ const payExistingReservation = async (req, res) => {
           telephonePaiement: paymentResult.telephone,
           referenceTransaction: paymentResult.reference,
           datePaiement: paymentResult.datePaiement,
-          pdfBuffer
+          pdfBuffer,
+          frontendUrl: req.headers.origin || null
         });
       })().catch((err) => console.error('Erreur envoi email paiement:', err.message));
     }

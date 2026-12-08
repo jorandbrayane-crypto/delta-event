@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useLocation } from 'react-router-dom';
 import {
   Mail, Lock, AlertCircle, ArrowRight,
   RefreshCw, ExternalLink, MailWarning, KeyRound, CheckCircle2, Eye, EyeOff
@@ -31,6 +31,7 @@ export default function LoginPage() {
 
   const { login } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -41,7 +42,10 @@ export default function LoginPage() {
       setResendFeedback(null);
 
       const data = await login(email, password);
-      if (data.role === 'admin') {
+      const redirectTo = location.state?.from;
+      if (redirectTo && redirectTo !== '/connexion' && redirectTo !== '/inscription') {
+        navigate(redirectTo, { replace: true });
+      } else if (data.role === 'admin') {
         navigate('/admin');
       } else if (data.role === 'organisateur') {
         navigate('/organisateur');

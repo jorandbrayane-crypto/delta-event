@@ -1,5 +1,5 @@
 import React from 'react';
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { Bell, X } from 'lucide-react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import Navbar from './components/Navbar';
@@ -20,6 +20,7 @@ import PaymentConfirmationPage from './pages/PaymentConfirmationPage';
 // Protected Route Component
 const ProtectedRoute = ({ children, allowedRole = null }) => {
   const { isLoggedIn, role, loading } = useAuth();
+  const location = useLocation();
 
   if (loading) {
     return (
@@ -31,7 +32,7 @@ const ProtectedRoute = ({ children, allowedRole = null }) => {
   }
 
   if (!isLoggedIn) {
-    return <Navigate to="/connexion" replace />;
+    return <Navigate to="/connexion" state={{ from: location.pathname }} replace />;
   }
 
   if (allowedRole && role !== allowedRole) {

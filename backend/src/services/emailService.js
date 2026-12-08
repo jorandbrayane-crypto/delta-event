@@ -162,7 +162,22 @@ const getTransporter = async () => {
   return { transporter: await getEtherealTransporter(), mode: 'ethereal' };
 };
 
-const getFrontendUrl = () => (process.env.FRONTEND_URL || 'http://localhost:3000').replace(/\/$/, '');
+const normalizeFrontendUrl = (raw) => {
+  if (!raw || typeof raw !== 'string') return '';
+  let cleaned = raw.trim().replace(/\/$/, '');
+  // Corrige automatiquement l'éventuelle faute de frappe "delta-events.netlify.app" -> "delta-event.netlify.app"
+  cleaned = cleaned.replace(/^https?:\/\/delta-events\.netlify\.app$/i, 'https://delta-event.netlify.app');
+  return cleaned;
+};
+
+const getFrontendUrl = (originOverride = null) => {
+  if (originOverride && /^https?:\/\/[^/\s]+$/i.test(originOverride.trim())) {
+    return normalizeFrontendUrl(originOverride);
+  }
+  const envUrl = normalizeFrontendUrl(process.env.FRONTEND_URL);
+  if (envUrl) return envUrl;
+  return process.env.RENDER === 'true' ? 'https://delta-event.netlify.app' : 'http://localhost:3000';
+};
 const getFromAddress = () => process.env.SMTP_FROM || process.env.SMTP_USER || 'Delta-Events <delta0events@gmail.com>';
 
 const wrapHtmlTemplate = ({ title, subtitle, bodyHtml, headerGradient = 'linear-gradient(135deg,#047857,#10b981)' }) => `
@@ -403,14 +418,15 @@ const sendReservationConfirmationEmail = async ({
   telephonePaiement = null,
   referenceTransaction = null,
   datePaiement = null,
-  pdfBuffer = null
+  pdfBuffer = null,
+  frontendUrl = null
 }) => {
   const dateStr = new Date(excursion.date_excursion).toLocaleDateString('fr-FR', {
     weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'
   });
   const year = new Date(datePaiement || Date.now()).getFullYear();
   const invoiceNumber = `FAC-${year}-${String(reservationId).padStart(4, '0')}`;
-  const detailUrl = `${getFrontendUrl()}/confirmation-paiement/${reservationId}`;
+  const detailUrl = `${getFrontendUrl(frontendUrl)}/confirmation-paiement/${reservationId}`;
   const unitPrice = excursion.prix ?? (nbPlaces ? montantTotal / nbPlaces : montantTotal);
 
   const inclusItems = [];
