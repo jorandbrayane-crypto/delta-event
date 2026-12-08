@@ -58,7 +58,7 @@ async function test() {
 
   // Test 7: Login Organizer (SF-03)
   const loginOrga = await request('/api/auth/login', 'POST', {
-    email: 'toure@aventure-nature.ci',
+    email: 'ndong@gabon-aventure.ga',
     mot_de_passe: 'password123'
   });
   console.log('✓ Login Organisateur (SF-03):', loginOrga.status, 'Rôle:', loginOrga.body.role);
@@ -77,7 +77,7 @@ async function test() {
       prenom: 'Verification',
       email: testEmail,
       mot_de_passe: 'password123',
-      telephone: '+225 0700000000'
+      telephone: '+241 077000000'
     });
     console.log('✓ Inscription avec email (SF-01):', reg.status, 'Mode email:', reg.body.emailMode, 'requiresVerification:', reg.body.requiresVerification);
 
@@ -131,7 +131,7 @@ async function test() {
       titre: 'Test Excursion Automatisée',
       type: 'randonnee',
       description: 'Description de test',
-      lieu: 'Yamoussoukro',
+      lieu: 'Libreville',
       date: futureDate,
       date_limite_annulation: pastDeadline,
       heure: '08:00',

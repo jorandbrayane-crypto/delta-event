@@ -1278,6 +1278,7 @@ export default function AdminDashboardPage() {
                 <div>
                   <label className="block font-bold text-slate-700 mb-1">Téléphone</label>
                   <input value={userForm.telephone} onChange={(e) => setUserForm({ ...userForm, telephone: e.target.value })}
+                    placeholder="+241 077 12 34 56"
                     className="w-full p-2.5 rounded-xl border border-slate-200" />
                 </div>
               </div>
@@ -1376,6 +1377,7 @@ export default function AdminDashboardPage() {
                 <div>
                   <label className="block font-bold text-slate-700 mb-1">Lieu *</label>
                   <input required value={excForm.lieu} onChange={(e) => setExcForm({ ...excForm, lieu: e.target.value })}
+                    placeholder="Ex : Libreville, Akanda, Pointe-Denis"
                     className="w-full p-2.5 rounded-xl border border-slate-200" />
                 </div>
                 <div>
@@ -1419,7 +1421,7 @@ export default function AdminDashboardPage() {
                   <input
                     value={excForm.point_rendez_vous}
                     onChange={(e) => setExcForm({ ...excForm, point_rendez_vous: e.target.value })}
-                    placeholder="Ex : Parking du Front de Mer (15 min avant)"
+                    placeholder="Ex : Port-Môle, Bord de Mer de Libreville (15 min avant)"
                     className="w-full p-2.5 rounded-xl border border-slate-200 bg-white"
                   />
                 </div>

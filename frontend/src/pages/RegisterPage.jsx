@@ -316,7 +316,7 @@ export default function RegisterPage() {
                 required
                 value={formData.nom}
                 onChange={(e) => setFormData({ ...formData, nom: e.target.value })}
-                placeholder="Ex: Koffi"
+                placeholder="Ex: Ondo"
                 className="w-full p-2.5 rounded-xl border border-slate-200 focus:ring-2 focus:ring-brand-500"
               />
             </div>
@@ -328,7 +328,7 @@ export default function RegisterPage() {
                 required
                 value={formData.prenom}
                 onChange={(e) => setFormData({ ...formData, prenom: e.target.value })}
-                placeholder="Ex: Jean"
+                placeholder="Ex: Marc"
                 className="w-full p-2.5 rounded-xl border border-slate-200 focus:ring-2 focus:ring-brand-500"
               />
             </div>
@@ -343,7 +343,7 @@ export default function RegisterPage() {
                 required
                 value={formData.email}
                 onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                placeholder="jean.koffi@exemple.com"
+                placeholder="marc.ondo@exemple.ga"
                 className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-slate-200 focus:ring-2 focus:ring-brand-500"
               />
             </div>
@@ -381,7 +381,7 @@ export default function RegisterPage() {
                   type="tel"
                   value={formData.telephone}
                   onChange={(e) => setFormData({ ...formData, telephone: e.target.value })}
-                  placeholder="+225 07..."
+                  placeholder="+241 077 12 34 56"
                   className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-slate-200 focus:ring-2 focus:ring-brand-500"
                 />
               </div>
@@ -402,7 +402,7 @@ export default function RegisterPage() {
                     required
                     value={formData.nom_structure}
                     onChange={(e) => setFormData({ ...formData, nom_structure: e.target.value })}
-                    placeholder="Ex: Ivoire Aventures & Treks"
+                    placeholder="Ex: Gabon Évasion & Treks"
                     className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-slate-200 focus:ring-2 focus:ring-brand-500"
                   />
                 </div>

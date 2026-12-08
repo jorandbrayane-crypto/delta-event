@@ -332,7 +332,7 @@ export default function ProfilePage() {
                     type="tel"
                     value={formData.telephone}
                     onChange={(e) => setFormData({ ...formData, telephone: e.target.value })}
-                    placeholder="+225 07 00 00 00 00"
+                    placeholder="+241 077 12 34 56"
                     className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-slate-200 focus:ring-2 focus:ring-brand-500 focus:border-transparent text-sm"
                   />
                 </div>

@@ -17,7 +17,7 @@ async function ensureAdmin() {
       prenom: 'Admin Delta',
       email: 'delta0events@gmail.com',
       mot_de_passe: hash,
-      telephone: '+225 00 00 00 00 00',
+      telephone: '+241 077 00 00 00',
       role: 'admin',
       statut: 'actif',
       email_verified: true

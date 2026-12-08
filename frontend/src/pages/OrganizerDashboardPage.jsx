@@ -375,7 +375,7 @@ export default function OrganizerDashboardPage() {
         <input
           type="text" required value={formData.titre}
           onChange={(e) => setFormData({ ...formData, titre: e.target.value })}
-          placeholder="Ex: Randonnée au sommet du Tonkpi"
+          placeholder="Ex: Randonnée aux Monts de Cristal"
           className="w-full p-2.5 rounded-xl border border-slate-200 focus:ring-2 focus:ring-brand-500"
         />
       </div>
@@ -406,7 +406,7 @@ export default function OrganizerDashboardPage() {
           <label className="block font-bold text-slate-700 mb-1">Lieu / Ville *</label>
           <input type="text" required value={formData.lieu}
             onChange={(e) => setFormData({ ...formData, lieu: e.target.value })}
-            placeholder="Ex: Man, Assinie"
+            placeholder="Ex: Libreville, Pointe-Denis, Akanda"
             className="w-full p-2.5 rounded-xl border border-slate-200 focus:ring-2 focus:ring-brand-500" />
         </div>
         <div>
@@ -463,7 +463,7 @@ export default function OrganizerDashboardPage() {
             type="text"
             value={formData.point_rendez_vous}
             onChange={(e) => setFormData({ ...formData, point_rendez_vous: e.target.value })}
-            placeholder="Ex : Parking du Front de Mer / Gare routière (15 min avant)"
+            placeholder="Ex : Port-Môle, Bord de Mer de Libreville (15 min avant)"
             className="w-full p-2.5 rounded-xl border border-slate-200 bg-white focus:ring-2 focus:ring-brand-500"
           />
         </div>

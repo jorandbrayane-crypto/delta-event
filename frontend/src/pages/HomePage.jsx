@@ -118,11 +118,11 @@ export default function HomePage() {
           <div className="max-w-2xl space-y-5">
             <div className="inline-flex items-center gap-2 bg-white/10 backdrop-blur-md px-4 py-1.5 rounded-full text-xs font-semibold text-emerald-200 border border-white/20 shadow-lg">
               <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-              <span>Delta-Events • Randonnées, Visites &amp; Évasions Plein Air</span>
+              <span>Delta-Events • Libreville, GABON • Excursions &amp; Plein Air</span>
             </div>
 
             <h1 className="text-3xl sm:text-5xl lg:text-6xl font-black tracking-tight text-white leading-[1.08] drop-shadow-sm">
-              Explorez des lieux d’exception,{' '}
+              Explorez le Gabon d’exception,{' '}
               <span className="bg-gradient-to-r from-emerald-300 via-teal-200 to-amber-300 bg-clip-text text-transparent">
                 vivez l’aventure
               </span>
@@ -130,7 +130,7 @@ export default function HomePage() {
             </h1>
 
             <p className="text-sm sm:text-base text-slate-200/95 leading-relaxed max-w-xl">
-              Découvrez et réservez en quelques secondes des randonnées panoramiques, des visites culturelles guidées et des pique-niques inoubliables avec des organisateurs certifiés.
+              Découvrez et réservez en quelques secondes des randonnées aux Monts de Cristal, des visites culturelles à Libreville et des escapades à Pointe-Denis ou Akanda avec des guides certifiés.
             </p>
 
             {/* Points de confiance */}
@@ -167,7 +167,7 @@ export default function HomePage() {
                     type="text"
                     value={lieu}
                     onChange={(e) => setLieu(e.target.value)}
-                    placeholder="Man, Bassam, Yamoussoukro..."
+                    placeholder="Libreville, Pointe-Denis, Akanda..."
                     className="w-full pl-9 pr-3 py-2.5 text-xs sm:text-sm bg-slate-50 rounded-2xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:bg-white transition"
                   />
                 </div>
