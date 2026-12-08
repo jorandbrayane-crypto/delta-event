@@ -2,7 +2,8 @@ import React, { useState, useEffect, useRef } from 'react';
 import {
   Shield, Users, Compass, Calendar, DollarSign, Star, MessageSquare,
   RefreshCw, Search, Plus, Edit, Trash2, CheckCircle, XCircle,
-  Ban, CheckCheck, Megaphone, X, Upload, Camera, Image, AlertTriangle, MailCheck, Eye, EyeOff
+  Ban, CheckCheck, Megaphone, X, Upload, Camera, Image, AlertTriangle, MailCheck, Eye, EyeOff,
+  FileDown, Radio
 } from 'lucide-react';
 import {
   fetchAdminDashboardApi,
@@ -19,16 +20,20 @@ import {
   adminUpdateReservationStatusApi,
   adminDeleteReservationApi,
   adminDeleteAvisApi,
-  adminBroadcastNotificationApi
+  adminBroadcastNotificationApi,
+  downloadReservationInvoicePdf
 } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 
 export default function AdminDashboardPage() {
-  const { user: currentUser } = useAuth();
+  const { user: currentUser, lastDashboardEvent, socketConnected } = useAuth();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [feedback, setFeedback] = useState({ type: '', text: '' });
+  const [liveUpdateBanner, setLiveUpdateBanner] = useState(null);
+  const [pdfLoadingId, setPdfLoadingId] = useState(null);
+  const liveTimerRef = useRef(null);
 
   // Onglet actif
   const [activeTab, setActiveTab] = useState('overview'); // 'overview' | 'users' | 'excursions' | 'reservations' | 'avis'
@@ -97,22 +102,50 @@ export default function AdminDashboardPage() {
     }, 6000);
   };
 
-  const loadDashboard = async () => {
+  const loadDashboard = async (silent = false) => {
+    const isSilent = silent === true;
     try {
-      setLoading(true);
+      if (!isSilent) setLoading(true);
       setError('');
       const res = await fetchAdminDashboardApi();
       setData(res);
     } catch (err) {
-      setError(err.message || 'Impossible de charger les données administrateur.');
+      if (!isSilent) {
+        setError(err.message || 'Impossible de charger les données administrateur.');
+      }
     } finally {
-      setLoading(false);
+      if (!isSilent) setLoading(false);
     }
   };
 
   useEffect(() => {
     loadDashboard();
+    return () => {
+      if (liveTimerRef.current) clearTimeout(liveTimerRef.current);
+    };
   }, []);
+
+  // Synchronisation automatique en temps réel du tableau de bord via Socket.io
+  useEffect(() => {
+    if (!lastDashboardEvent) return;
+    loadDashboard(true);
+    if (lastDashboardEvent.message) {
+      setLiveUpdateBanner(lastDashboardEvent);
+      if (liveTimerRef.current) clearTimeout(liveTimerRef.current);
+      liveTimerRef.current = setTimeout(() => setLiveUpdateBanner(null), 8000);
+    }
+  }, [lastDashboardEvent]);
+
+  const handleDownloadInvoice = async (reservationId) => {
+    try {
+      setPdfLoadingId(reservationId);
+      await downloadReservationInvoicePdf(reservationId);
+    } catch (err) {
+      showNotice('error', err.message || 'Impossible de télécharger la facture PDF.');
+    } finally {
+      setPdfLoadingId(null);
+    }
+  };
 
   // ── Actions Utilisateurs ──────────────────────────────────────────────────
   const handleCreateUser = async (e) => {
@@ -431,10 +464,20 @@ export default function AdminDashboardPage() {
       {/* Header */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-200 pb-6">
         <div>
-          <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-white bg-slate-900 px-3 py-1 rounded-full">
-            <Shield className="w-3.5 h-3.5 text-brand-400" />
-            Administration Globale
-          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-white bg-slate-900 px-3 py-1 rounded-full">
+              <Shield className="w-3.5 h-3.5 text-brand-400" />
+              Administration Globale
+            </span>
+            <span className={`inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-1 rounded-full border ${
+              socketConnected
+                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                : 'bg-slate-100 text-slate-500 border-slate-200'
+            }`}>
+              <span className={`w-2 h-2 rounded-full ${socketConnected ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400'}`} />
+              {socketConnected ? 'Synchronisation temps réel active' : 'Connexion temps réel...'}
+            </span>
+          </div>
           <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight mt-2">
             Tableau de bord Administrateur
           </h1>
@@ -465,6 +508,28 @@ export default function AdminDashboardPage() {
           </button>
         </div>
       </div>
+
+      {/* Bannière d'activité en direct (Socket.io) */}
+      {liveUpdateBanner && (
+        <div className="p-4 rounded-2xl text-xs font-semibold bg-emerald-50 text-emerald-900 border border-emerald-200 shadow-xs flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <Radio className="w-4 h-4 text-emerald-600 animate-pulse shrink-0" />
+            <span>
+              <strong className="uppercase text-[10px] tracking-wider bg-emerald-600 text-white px-2 py-0.5 rounded-full mr-2">
+                En direct
+              </strong>
+              {liveUpdateBanner.message}
+            </span>
+          </div>
+          <button
+            onClick={() => setLiveUpdateBanner(null)}
+            className="text-emerald-700 hover:text-emerald-900 p-1"
+            title="Fermer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
 
       {/* Feedback global */}
       {feedback.text && (
@@ -1066,13 +1131,23 @@ export default function AdminDashboardPage() {
                     </td>
 
                     <td className="py-3.5 px-4 text-right">
-                      <button
-                        onClick={() => handleDeleteReservation(r)}
-                        title="Supprimer cette réservation"
-                        className="p-2 rounded-xl bg-red-50 hover:bg-red-100 text-red-600 transition"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                      <div className="flex items-center justify-end gap-1.5">
+                        <button
+                          onClick={() => handleDownloadInvoice(r.id)}
+                          disabled={pdfLoadingId === r.id}
+                          title="Télécharger la facture PDF"
+                          className="p-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 transition disabled:opacity-50"
+                        >
+                          <FileDown className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          onClick={() => handleDeleteReservation(r)}
+                          title="Supprimer cette réservation"
+                          className="p-2 rounded-xl bg-red-50 hover:bg-red-100 text-red-600 transition"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}

@@ -2,13 +2,14 @@ import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   Calendar, MapPin, AlertTriangle, CheckCircle, XCircle,
-  Star, ArrowRight, RefreshCw, Clock, X, Send, Smartphone, Receipt
+  Star, ArrowRight, RefreshCw, Clock, X, Send, Smartphone, Receipt, FileDown
 } from 'lucide-react';
 import {
   fetchMyReservations,
   cancelReservation,
   submitReview,
   payReservationApi,
+  downloadReservationInvoicePdf,
   resolveAssetUrl
 } from '../services/api';
 import { useAuth } from '../context/AuthContext';
@@ -26,6 +27,19 @@ export default function ClientDashboardPage() {
 
   // Paiement Mobile Money d'une réservation en attente
   const [paymentTarget, setPaymentTarget] = useState(null);
+  const [pdfLoadingId, setPdfLoadingId] = useState(null);
+
+  const handleDownloadPdf = async (reservationId) => {
+    try {
+      setPdfLoadingId(reservationId);
+      setActionMessage({ type: '', text: '' });
+      await downloadReservationInvoicePdf(reservationId);
+    } catch (err) {
+      setActionMessage({ type: 'error', text: err.message || 'Impossible de télécharger la facture PDF.' });
+    } finally {
+      setPdfLoadingId(null);
+    }
+  };
 
   // Modale de notation directe depuis l'historique (SF-16: UC_History <.. UC_Rate)
   const [ratingTarget, setRatingTarget] = useState(null);
@@ -346,12 +360,23 @@ export default function ClientDashboardPage() {
                 {/* Right Actions (Paiement Mobile Money, Reçu, SF-14 Annulation & SF-16 Notation) */}
                 <div className="flex flex-wrap md:flex-col items-end gap-2 shrink-0 border-t md:border-t-0 pt-3 md:pt-0 border-slate-100">
                   {reservation.statut_paiement === 'payé' ? (
-                    <Link
-                      to={`/confirmation-paiement/${reservation.id}`}
-                      className="text-xs font-bold text-emerald-800 hover:text-emerald-900 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-3 py-2 rounded-xl transition flex items-center gap-1.5"
-                    >
-                      <Receipt className="w-3.5 h-3.5" /> Voir le reçu
-                    </Link>
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => handleDownloadPdf(reservation.id)}
+                        disabled={pdfLoadingId === reservation.id}
+                        className="text-xs font-extrabold text-white bg-emerald-600 hover:bg-emerald-500 px-3 py-2 rounded-xl shadow-xs transition flex items-center gap-1.5 disabled:opacity-60"
+                      >
+                        <FileDown className="w-3.5 h-3.5" />
+                        {pdfLoadingId === reservation.id ? 'Téléchargement...' : 'Facture PDF'}
+                      </button>
+                      <Link
+                        to={`/confirmation-paiement/${reservation.id}`}
+                        className="text-xs font-bold text-emerald-800 hover:text-emerald-900 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-3 py-2 rounded-xl transition flex items-center gap-1.5"
+                      >
+                        <Receipt className="w-3.5 h-3.5" /> Voir le reçu
+                      </Link>
+                    </>
                   ) : isConfirmed && !excCancelled ? (
                     <button
                       onClick={() => setPaymentTarget(reservation)}

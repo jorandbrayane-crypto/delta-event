@@ -1,6 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
+import { io } from 'socket.io-client';
 import { Search, MapPin, Calendar, Compass, ShieldCheck, Sparkles, RefreshCw, Star, CheckCircle2 } from 'lucide-react';
-import { fetchExcursions } from '../services/api';
+import { API_ORIGIN, fetchExcursions } from '../services/api';
 import ExcursionCard from '../components/ExcursionCard';
 import { Link, useSearchParams } from 'react-router-dom';
 
@@ -38,9 +39,50 @@ export default function HomePage() {
     }
   };
 
+  const filtersRef = useRef({ lieu, type, difficulte, date });
+  useEffect(() => {
+    filtersRef.current = { lieu, type, difficulte, date };
+  }, [lieu, type, difficulte, date]);
+
   useEffect(() => {
     loadExcursions();
   }, [type, difficulte]);
+
+  // Synchronisation temps réel du stock (places restantes) via Socket.io
+  useEffect(() => {
+    const socket = io(API_ORIGIN || undefined, {
+      transports: ['websocket', 'polling']
+    });
+
+    socket.on('stock_updated', (payload) => {
+      if (!payload?.excursionId) return;
+      if (payload.reason === 'excursion_created') {
+        fetchExcursions(filtersRef.current)
+          .then((data) => setExcursions(data.resultats || []))
+          .catch(() => {});
+        return;
+      }
+
+      setExcursions((prev) => {
+        if (payload.statut && payload.statut !== 'actif') {
+          return prev.filter((exc) => Number(exc.id || exc.excursion_id) !== Number(payload.excursionId));
+        }
+        return prev.map((exc) => {
+          if (Number(exc.id || exc.excursion_id) !== Number(payload.excursionId)) return exc;
+          return {
+            ...exc,
+            places_restantes: payload.nb_places_restantes,
+            nb_places_restantes: payload.nb_places_restantes,
+            ...(payload.nb_places_total !== undefined ? { nb_places_total: payload.nb_places_total } : {})
+          };
+        });
+      });
+    });
+
+    return () => {
+      socket.disconnect();
+    };
+  }, []);
 
   const handleSearchSubmit = (e) => {
     e.preventDefault();

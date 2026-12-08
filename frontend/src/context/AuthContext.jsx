@@ -10,6 +10,8 @@ export const AuthProvider = ({ children }) => {
   const [loading, setLoading] = useState(true);
   const [unreadCount, setUnreadCount] = useState(0);
   const [liveToast, setLiveToast] = useState(null);
+  const [socketConnected, setSocketConnected] = useState(false);
+  const [lastDashboardEvent, setLastDashboardEvent] = useState(null);
 
   const socketRef = useRef(null);
   const toastTimerRef = useRef(null);
@@ -41,7 +43,7 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
-  // Connexion temps réel Socket.io (SF-18) + fallback polling
+  // Connexion temps réel Socket.io (SF-18 & SF-30) + fallback polling
   useEffect(() => {
     if (token && user?.id) {
       refreshNotifications();
@@ -52,7 +54,18 @@ export const AuthProvider = ({ children }) => {
       socketRef.current = socket;
 
       socket.on('connect', () => {
+        setSocketConnected(true);
         socket.emit('join_user_room', user.id);
+        if (user.role === 'admin') {
+          socket.emit('join_admin_room');
+        }
+        if (user.organisateur?.id) {
+          socket.emit('join_organizer_room', user.organisateur.id);
+        }
+      });
+
+      socket.on('disconnect', () => {
+        setSocketConnected(false);
       });
 
       socket.on('new_notification', (notification) => {
@@ -64,19 +77,29 @@ export const AuthProvider = ({ children }) => {
         }, 6000);
       });
 
+      socket.on('dashboard_updated', (eventData) => {
+        setLastDashboardEvent({
+          ...eventData,
+          _receivedAt: Date.now()
+        });
+      });
+
       const interval = setInterval(refreshNotifications, 30000);
 
       return () => {
         clearInterval(interval);
         if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+        setSocketConnected(false);
         socket.disconnect();
         socketRef.current = null;
       };
     } else {
       setUnreadCount(0);
       setLiveToast(null);
+      setSocketConnected(false);
+      setLastDashboardEvent(null);
     }
-  }, [token, user?.id]);
+  }, [token, user?.id, user?.role, user?.organisateur?.id]);
 
   const dismissToast = () => {
     setLiveToast(null);
@@ -119,6 +142,8 @@ export const AuthProvider = ({ children }) => {
         loading,
         unreadCount,
         liveToast,
+        socketConnected,
+        lastDashboardEvent,
         dismissToast,
         refreshNotifications,
         login,

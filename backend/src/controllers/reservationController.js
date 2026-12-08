@@ -1,7 +1,8 @@
 const crypto = require('crypto');
 const prisma = require('../prisma');
-const { sendNotification } = require('../services/notificationService');
+const { sendNotification, emitStockUpdated, emitDashboardUpdated } = require('../services/notificationService');
 const { sendReservationConfirmationEmail } = require('../services/emailService');
+const { generateInvoicePdfBuffer } = require('../services/invoiceService');
 
 /**
  * Validation & simulation sécurisée d'une transaction Mobile Money (Gabon : Airtel Money / Moov Money)
@@ -148,7 +149,7 @@ const createReservation = async (req, res) => {
       const montantTotal = excursion.prix * placesDemandees;
 
       // Décrémenter les places
-      await tx.excursion.update({
+      const updatedExcursion = await tx.excursion.update({
         where: { id: excursionId },
         data: {
           nb_places_restantes: excursion.nb_places_restantes - placesDemandees
@@ -170,6 +171,9 @@ const createReservation = async (req, res) => {
           date_paiement: paymentInfo ? paymentInfo.datePaiement : null
         },
         include: {
+          utilisateur: {
+            select: { id: true, nom: true, prenom: true, email: true, telephone: true }
+          },
           excursion: {
             include: {
               organisateur: {
@@ -180,10 +184,35 @@ const createReservation = async (req, res) => {
         }
       });
 
-      return { reservation, excursion, montantTotal };
+      return { reservation, excursion, updatedExcursion, montantTotal };
     });
 
-    // Envoyer les notifications (in-app + email SF-18)
+    // Mise à jour en temps réel du stock (catalogue & fiche) et des tableaux de bord (Admin & Organisateur)
+    emitStockUpdated({
+      excursionId: resultat.updatedExcursion.id,
+      nb_places_restantes: resultat.updatedExcursion.nb_places_restantes,
+      nb_places_total: resultat.updatedExcursion.nb_places_total,
+      statut: resultat.updatedExcursion.statut,
+      reason: 'reservation_created'
+    });
+
+    emitDashboardUpdated(
+      {
+        type: 'reservation_created',
+        message: `Nouvelle réservation${paymentInfo ? ' payée (' + paymentInfo.modePaiement + ')' : ''} : ${req.user.prenom} ${req.user.nom} — ${placesDemandees} place(s) sur "${resultat.excursion.titre}" (+${resultat.montantTotal.toLocaleString('fr-FR')} FCFA)`,
+        reservationId: resultat.reservation.id,
+        excursionId: resultat.updatedExcursion.id,
+        montant: resultat.montantTotal,
+        nb_places: placesDemandees,
+        nb_places_restantes: resultat.updatedExcursion.nb_places_restantes,
+        statut: 'confirmée',
+        statut_paiement: resultat.reservation.statut_paiement,
+        mode_paiement: paymentInfo?.modePaiement || null
+      },
+      resultat.excursion.organisateur_id
+    );
+
+    // Envoyer les notifications (in-app + email SF-18 avec facture PDF en pièce jointe)
     const paySuffix = paymentInfo
       ? ` Paiement ${paymentInfo.modePaiement} validé (Réf. ${paymentInfo.reference}).`
       : '';
@@ -195,16 +224,28 @@ const createReservation = async (req, res) => {
     });
 
     if (req.user.email) {
-      sendReservationConfirmationEmail({
-        to: req.user.email,
-        prenom: req.user.prenom,
-        excursion: resultat.excursion,
-        nbPlaces: placesDemandees,
-        montantTotal: resultat.montantTotal,
-        reservationId: resultat.reservation.id,
-        modePaiement: paymentInfo?.modePaiement || null,
-        referenceTransaction: paymentInfo?.reference || null
-      }).catch(() => {});
+      (async () => {
+        let pdfBuffer = null;
+        try {
+          pdfBuffer = await generateInvoicePdfBuffer(resultat.reservation);
+        } catch (pdfErr) {
+          console.error('Erreur génération PDF email:', pdfErr.message);
+        }
+        await sendReservationConfirmationEmail({
+          to: req.user.email,
+          prenom: req.user.prenom,
+          nom: req.user.nom,
+          excursion: resultat.excursion,
+          nbPlaces: placesDemandees,
+          montantTotal: resultat.montantTotal,
+          reservationId: resultat.reservation.id,
+          modePaiement: paymentInfo?.modePaiement || null,
+          telephonePaiement: paymentInfo?.telephone || null,
+          referenceTransaction: paymentInfo?.reference || null,
+          datePaiement: paymentInfo?.datePaiement || resultat.reservation.created_at,
+          pdfBuffer
+        });
+      })().catch((err) => console.error('Erreur envoi email réservation:', err.message));
     }
 
     if (resultat.excursion.organisateur && resultat.excursion.organisateur.utilisateur_id) {
@@ -224,6 +265,7 @@ const createReservation = async (req, res) => {
       reference_transaction: resultat.reservation.reference_transaction,
       date_paiement: resultat.reservation.date_paiement,
       montant_total: resultat.montantTotal,
+      nb_places_restantes: resultat.updatedExcursion.nb_places_restantes,
       reservation: resultat.reservation,
       excursion: resultat.reservation.excursion
     });
@@ -288,6 +330,9 @@ const payExistingReservation = async (req, res) => {
         date_paiement: paymentResult.datePaiement
       },
       include: {
+        utilisateur: {
+          select: { id: true, nom: true, prenom: true, email: true, telephone: true }
+        },
         excursion: {
           include: {
             organisateur: {
@@ -298,11 +343,59 @@ const payExistingReservation = async (req, res) => {
       }
     });
 
+    // Mise à jour temps réel du tableau de bord Admin & Organisateur + stock
+    emitStockUpdated({
+      excursionId: reservation.excursion_id,
+      nb_places_restantes: reservation.excursion.nb_places_restantes,
+      nb_places_total: reservation.excursion.nb_places_total,
+      statut: reservation.excursion.statut,
+      reason: 'reservation_paid'
+    });
+
+    emitDashboardUpdated(
+      {
+        type: 'reservation_paid',
+        message: `Paiement ${paymentResult.modePaiement} confirmé pour #${updated.id} (${updated.montant_total.toLocaleString('fr-FR')} FCFA) — "${reservation.excursion.titre}"`,
+        reservationId: updated.id,
+        excursionId: reservation.excursion_id,
+        montant: updated.montant_total,
+        statut_paiement: 'payé',
+        mode_paiement: paymentResult.modePaiement
+      },
+      reservation.excursion.organisateur_id
+    );
+
     await sendNotification({
-      userId: req.user.id,
+      userId: updated.utilisateur_id,
       message: `Paiement de ${updated.montant_total.toLocaleString('fr-FR')} FCFA confirmé via ${paymentResult.modePaiement} (Réf. ${paymentResult.reference}) pour "${reservation.excursion.titre}".`,
       type: 'confirmation'
     });
+
+    const targetEmail = updated.utilisateur?.email || req.user.email;
+    if (targetEmail) {
+      (async () => {
+        let pdfBuffer = null;
+        try {
+          pdfBuffer = await generateInvoicePdfBuffer(updated);
+        } catch (pdfErr) {
+          console.error('Erreur génération PDF email paiement:', pdfErr.message);
+        }
+        await sendReservationConfirmationEmail({
+          to: targetEmail,
+          prenom: updated.utilisateur?.prenom || req.user.prenom,
+          nom: updated.utilisateur?.nom || req.user.nom,
+          excursion: updated.excursion,
+          nbPlaces: updated.nb_places,
+          montantTotal: updated.montant_total,
+          reservationId: updated.id,
+          modePaiement: paymentResult.modePaiement,
+          telephonePaiement: paymentResult.telephone,
+          referenceTransaction: paymentResult.reference,
+          datePaiement: paymentResult.datePaiement,
+          pdfBuffer
+        });
+      })().catch((err) => console.error('Erreur envoi email paiement:', err.message));
+    }
 
     if (reservation.excursion.organisateur?.utilisateur_id) {
       await sendNotification({
@@ -325,6 +418,55 @@ const payExistingReservation = async (req, res) => {
   } catch (error) {
     console.error('Erreur payExistingReservation:', error);
     return res.status(500).json({ erreur: 'Erreur lors du traitement du paiement.' });
+  }
+};
+
+// Téléchargement de la facture / reçu officiel PDF (SF-30)
+const downloadInvoicePdf = async (req, res) => {
+  try {
+    const id = parseInt(req.params.id, 10);
+    if (isNaN(id)) {
+      return res.status(400).json({ erreur: 'Identifiant de réservation invalide.' });
+    }
+
+    const reservation = await prisma.reservation.findUnique({
+      where: { id },
+      include: {
+        utilisateur: {
+          select: { id: true, nom: true, prenom: true, email: true, telephone: true }
+        },
+        excursion: {
+          include: {
+            organisateur: {
+              select: { id: true, nom_structure: true, note_moyenne: true }
+            }
+          }
+        }
+      }
+    });
+
+    if (!reservation) {
+      return res.status(404).json({ erreur: 'Réservation introuvable.' });
+    }
+
+    const isOwner = reservation.utilisateur_id === req.user.id;
+    const isAdmin = req.user.role === 'admin';
+    const isOrganizer = req.user.organisateurId && reservation.excursion?.organisateur_id === req.user.organisateurId;
+
+    if (!isOwner && !isAdmin && !isOrganizer) {
+      return res.status(403).json({ erreur: 'Accès non autorisé à cette facture.' });
+    }
+
+    const pdfBuffer = await generateInvoicePdfBuffer(reservation);
+    const filename = `Facture_Delta-Events_${reservation.id}.pdf`;
+
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    res.setHeader('Content-Length', pdfBuffer.length);
+    return res.status(200).send(pdfBuffer);
+  } catch (error) {
+    console.error('Erreur downloadInvoicePdf:', error);
+    return res.status(500).json({ erreur: 'Erreur lors de la génération de la facture PDF.' });
   }
 };
 
@@ -413,7 +555,7 @@ const cancelReservation = async (req, res) => {
     const wasPaid = reservation.statut_paiement === 'payé';
 
     // Transaction pour réincrémenter les places
-    await prisma.$transaction(async (tx) => {
+    const updatedExcursion = await prisma.$transaction(async (tx) => {
       await tx.reservation.update({
         where: { id },
         data: {
@@ -422,7 +564,7 @@ const cancelReservation = async (req, res) => {
         }
       });
 
-      await tx.excursion.update({
+      return tx.excursion.update({
         where: { id: reservation.excursion_id },
         data: {
           nb_places_restantes: {
@@ -431,6 +573,29 @@ const cancelReservation = async (req, res) => {
         }
       });
     });
+
+    // Mise à jour temps réel du stock et des tableaux de bord Admin & Organisateur
+    emitStockUpdated({
+      excursionId: updatedExcursion.id,
+      nb_places_restantes: updatedExcursion.nb_places_restantes,
+      nb_places_total: updatedExcursion.nb_places_total,
+      statut: updatedExcursion.statut,
+      reason: 'reservation_cancelled'
+    });
+
+    emitDashboardUpdated(
+      {
+        type: 'reservation_cancelled',
+        message: `Annulation réservation #${id} par ${req.user.prenom} ${req.user.nom} (+${reservation.nb_places} place(s) libérée(s) sur "${reservation.excursion.titre}")`,
+        reservationId: id,
+        excursionId: updatedExcursion.id,
+        nb_places: reservation.nb_places,
+        nb_places_restantes: updatedExcursion.nb_places_restantes,
+        statut: 'annulée',
+        statut_paiement: wasPaid ? 'remboursé' : reservation.statut_paiement
+      },
+      reservation.excursion.organisateur_id
+    );
 
     // Notifier le client
     await sendNotification({
@@ -493,6 +658,7 @@ const getMyReservations = async (req, res) => {
 module.exports = {
   createReservation,
   payExistingReservation,
+  downloadInvoicePdf,
   getReservationById,
   cancelReservation,
   getMyReservations

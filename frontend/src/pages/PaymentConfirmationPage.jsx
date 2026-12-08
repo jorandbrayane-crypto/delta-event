@@ -2,9 +2,10 @@ import React, { useState, useEffect } from 'react';
 import { useParams, useLocation, Link } from 'react-router-dom';
 import {
   CheckCircle2, Calendar, MapPin, Navigation, Clock, Users,
-  Smartphone, Printer, ArrowRight, ShieldCheck, AlertCircle, Receipt
+  Smartphone, Printer, ArrowRight, ShieldCheck, AlertCircle, Receipt,
+  FileDown, MailCheck
 } from 'lucide-react';
-import { fetchReservationById } from '../services/api';
+import { fetchReservationById, downloadReservationInvoicePdf } from '../services/api';
 import { DeltaLogoMark } from '../components/DeltaLogo';
 
 export default function PaymentConfirmationPage() {
@@ -13,6 +14,20 @@ export default function PaymentConfirmationPage() {
   const [reservation, setReservation] = useState(location.state?.reservation || null);
   const [loading, setLoading] = useState(!location.state?.reservation);
   const [error, setError] = useState('');
+  const [pdfLoading, setPdfLoading] = useState(false);
+  const [pdfError, setPdfError] = useState('');
+
+  const handleDownloadPdf = async () => {
+    try {
+      setPdfLoading(true);
+      setPdfError('');
+      await downloadReservationInvoicePdf(reservation.id);
+    } catch (err) {
+      setPdfError(err.message || 'Erreur lors du téléchargement de la facture PDF.');
+    } finally {
+      setPdfLoading(false);
+    }
+  };
 
   useEffect(() => {
     const load = async () => {
@@ -192,20 +207,51 @@ export default function PaymentConfirmationPage() {
             </div>
           </div>
 
+          {/* Notification e-mail + Facture PDF disponible */}
+          <div className="flex items-start gap-3 p-3.5 rounded-2xl bg-emerald-50/80 border border-emerald-200/80 text-xs text-emerald-900 print:hidden">
+            <MailCheck className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+            <div>
+              <p className="font-bold">E-mail de confirmation envoyé</p>
+              <p className="text-[11px] text-emerald-800/90 mt-0.5">
+                Un récapitulatif complet de votre commande (facture n° <strong>FAC-{new Date(reservation.date_paiement || reservation.created_at).getFullYear()}-{String(reservation.id).padStart(4, '0')}</strong>) a été transmis à votre adresse e-mail et les places disponibles ont été mises à jour instantanément.
+              </p>
+            </div>
+          </div>
+
+          {pdfError && (
+            <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs font-semibold text-red-700 print:hidden">
+              {pdfError}
+            </div>
+          )}
+
           {/* Actions (masquées à l'impression) */}
-          <div className="flex flex-col sm:flex-row items-center gap-3 pt-2 print:hidden">
+          <div className="flex flex-col sm:flex-row items-center gap-3 pt-1 print:hidden">
+            <button
+              type="button"
+              onClick={handleDownloadPdf}
+              disabled={pdfLoading}
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs px-5 py-3 rounded-xl shadow-md transition disabled:opacity-60"
+            >
+              {pdfLoading ? (
+                <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+              ) : (
+                <FileDown className="w-4 h-4" />
+              )}
+              {pdfLoading ? 'Génération PDF...' : 'Télécharger la facture PDF'}
+            </button>
+
             <button
               type="button"
               onClick={() => window.print()}
               className="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs px-4 py-3 rounded-xl transition"
             >
               <Printer className="w-4 h-4" />
-              Imprimer le reçu
+              Imprimer
             </button>
 
             <Link
               to="/mes-reservations"
-              className="w-full sm:flex-1 inline-flex items-center justify-center gap-2 bg-brand-600 hover:bg-brand-500 text-white font-bold text-xs sm:text-sm px-5 py-3 rounded-xl shadow-md transition"
+              className="w-full sm:flex-1 inline-flex items-center justify-center gap-2 bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs sm:text-sm px-5 py-3 rounded-xl shadow-xs transition"
             >
               <span>Voir mes réservations</span>
               <ArrowRight className="w-4 h-4" />

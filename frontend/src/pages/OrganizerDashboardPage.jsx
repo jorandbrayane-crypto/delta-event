@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import {
   Plus, Edit, Trash2, Users, DollarSign, Calendar,
   AlertTriangle, CheckCircle, X, Sparkles, RefreshCw,
-  Upload, Camera, Image, BellRing, CheckCheck, History, ExternalLink
+  Upload, Camera, Image, BellRing, CheckCheck, History, ExternalLink, Radio
 } from 'lucide-react';
 import {
   fetchOrganizerDashboard,
@@ -82,12 +82,14 @@ function PhotoPicker({ preview, onFileChange, onClear, label = "Photo de l'excur
 // Page principale du tableau de bord organisateur (SF-06, SF-07, SF-08, SF-09, SF-14, SF-18)
 // ─────────────────────────────────────────────────────────────────────────────
 export default function OrganizerDashboardPage() {
-  const { user } = useAuth();
+  const { user, lastDashboardEvent, socketConnected } = useAuth();
   const [data, setData] = useState(null);
   const [activeTab, setActiveTab] = useState('actives'); // 'actives' | 'historique'
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [actionMessage, setActionMessage] = useState({ type: '', text: '', previewUrl: null });
+  const [liveUpdateBanner, setLiveUpdateBanner] = useState(null);
+  const liveTimerRef = useRef(null);
 
   // Modal states
   const [createModalOpen, setCreateModalOpen] = useState(false);
@@ -135,23 +137,40 @@ export default function OrganizerDashboardPage() {
 
   const resolveUrl = (src) => resolveAssetUrl(src);
 
-  const loadDashboard = async () => {
+  const loadDashboard = async (silent = false) => {
+    const isSilent = silent === true;
     try {
-      setLoading(true);
+      if (!isSilent) setLoading(true);
       setError('');
       const res = await fetchOrganizerDashboard();
       setData(res);
     } catch (err) {
       console.error(err);
-      setError('Impossible de charger les données de votre tableau de bord.');
+      if (!isSilent) {
+        setError('Impossible de charger les données de votre tableau de bord.');
+      }
     } finally {
-      setLoading(false);
+      if (!isSilent) setLoading(false);
     }
   };
 
   useEffect(() => {
     loadDashboard();
+    return () => {
+      if (liveTimerRef.current) clearTimeout(liveTimerRef.current);
+    };
   }, []);
+
+  // Synchronisation en temps réel du tableau de bord Organisateur via Socket.io
+  useEffect(() => {
+    if (!lastDashboardEvent) return;
+    loadDashboard(true);
+    if (lastDashboardEvent.message) {
+      setLiveUpdateBanner(lastDashboardEvent);
+      if (liveTimerRef.current) clearTimeout(liveTimerRef.current);
+      liveTimerRef.current = setTimeout(() => setLiveUpdateBanner(null), 8000);
+    }
+  }, [lastDashboardEvent]);
 
   const openCreateModal = () => {
     const defaultDate = new Date(Date.now() + 86400000 * 7);
@@ -558,9 +577,19 @@ export default function OrganizerDashboardPage() {
       {/* En-tête */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200 pb-6">
         <div>
-          <span className="text-xs font-bold uppercase tracking-wider text-brand-600 bg-brand-50 px-2.5 py-0.5 rounded-full">
-            Espace Pro Organisateur
-          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-bold uppercase tracking-wider text-brand-600 bg-brand-50 px-2.5 py-0.5 rounded-full">
+              Espace Pro Organisateur
+            </span>
+            <span className={`inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${
+              socketConnected
+                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                : 'bg-slate-100 text-slate-500 border-slate-200'
+            }`}>
+              <span className={`w-2 h-2 rounded-full ${socketConnected ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400'}`} />
+              {socketConnected ? 'Temps réel actif' : 'Connexion...'}
+            </span>
+          </div>
           <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight mt-1">
             Tableau de Bord & Gestion
           </h1>
@@ -570,7 +599,7 @@ export default function OrganizerDashboardPage() {
         </div>
 
         <div className="flex items-center gap-3">
-          <button onClick={loadDashboard}
+          <button onClick={() => loadDashboard(false)}
             className="p-2.5 rounded-xl border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 transition shadow-xs"
             title="Actualiser">
             <RefreshCw className="w-4 h-4" />
@@ -582,6 +611,23 @@ export default function OrganizerDashboardPage() {
           </button>
         </div>
       </div>
+
+      {liveUpdateBanner && (
+        <div className="p-4 rounded-2xl text-xs font-semibold bg-emerald-50 text-emerald-900 border border-emerald-200 shadow-xs flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <Radio className="w-4 h-4 text-emerald-600 animate-pulse shrink-0" />
+            <span>
+              <strong className="uppercase text-[10px] tracking-wider bg-emerald-600 text-white px-2 py-0.5 rounded-full mr-2">
+                En direct
+              </strong>
+              {liveUpdateBanner.message}
+            </span>
+          </div>
+          <button onClick={() => setLiveUpdateBanner(null)} className="text-emerald-700 hover:text-emerald-900 p-1">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
 
       {/* Message d'action */}
       {actionMessage.text && (

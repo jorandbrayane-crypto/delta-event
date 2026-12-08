@@ -6,6 +6,9 @@ const { authMiddleware } = require('../middlewares/auth');
 // SF-15: Mes réservations (placé avant /:id)
 router.get('/mes-reservations', authMiddleware, reservationController.getMyReservations);
 
+// Téléchargement automatique de la facture / reçu PDF (SF-30)
+router.get('/:id/facture-pdf', authMiddleware, reservationController.downloadInvoicePdf);
+
 // Reçu / détail d'une réservation payée
 router.get('/:id', authMiddleware, reservationController.getReservationById);
 

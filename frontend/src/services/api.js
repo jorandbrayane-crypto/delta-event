@@ -111,6 +111,30 @@ export const payReservationApi = (id, data) => {
 
 export const fetchReservationById = (id) => apiFetch(`/reservations/${id}`);
 export const fetchMyReservations = () => apiFetch('/reservations/mes-reservations');
+
+export const downloadReservationInvoicePdf = async (id) => {
+  const token = getAuthToken();
+  const response = await fetch(`${API_BASE}/reservations/${id}/facture-pdf`, {
+    method: 'GET',
+    headers: token ? { Authorization: `Bearer ${token}` } : {}
+  });
+
+  if (!response.ok) {
+    const errData = await response.json().catch(() => ({}));
+    throw new Error(errData.erreur || `Impossible de télécharger la facture (${response.status})`);
+  }
+
+  const blob = await response.blob();
+  const url = window.URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `Facture_Delta-Events_${id}.pdf`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => window.URL.revokeObjectURL(url), 1000);
+};
+
 export const cancelReservation = (id) => {
   return apiFetch(`/reservations/${id}/annuler`, {
     method: 'PATCH'

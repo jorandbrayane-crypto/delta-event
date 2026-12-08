@@ -1,6 +1,6 @@
 const bcrypt = require('bcryptjs');
 const prisma = require('../prisma');
-const { sendNotification } = require('../services/notificationService');
+const { sendNotification, emitStockUpdated, emitDashboardUpdated } = require('../services/notificationService');
 const { sendExcursionCancelledEmail } = require('../services/emailService');
 
 const parseBool = (val) => val === true || val === 'true' || val === '1' || val === 1;
@@ -428,6 +428,19 @@ const createExcursion = async (req, res) => {
       }
     });
 
+    emitStockUpdated({
+      excursionId: excursion.id,
+      nb_places_restantes: excursion.nb_places_restantes,
+      nb_places_total: excursion.nb_places_total,
+      statut: excursion.statut,
+      reason: 'excursion_created'
+    });
+    emitDashboardUpdated({
+      type: 'excursion_created',
+      message: `Nouvelle excursion publiée : "${excursion.titre}" (${excursion.nb_places_total} places)`,
+      excursionId: excursion.id
+    }, orgaId);
+
     return res.status(201).json({
       message: 'Excursion créée par l’administrateur.',
       excursion_id: excursion.id,
@@ -502,6 +515,19 @@ const updateExcursion = async (req, res) => {
       data: updateData
     });
 
+    emitStockUpdated({
+      excursionId: updated.id,
+      nb_places_restantes: updated.nb_places_restantes,
+      nb_places_total: updated.nb_places_total,
+      statut: updated.statut,
+      reason: 'excursion_updated'
+    });
+    emitDashboardUpdated({
+      type: 'excursion_updated',
+      message: `Excursion mise à jour : "${updated.titre}" (${updated.nb_places_restantes}/${updated.nb_places_total} places restantes)`,
+      excursionId: updated.id
+    }, updated.organisateur_id);
+
     return res.status(200).json({
       message: 'Excursion mise à jour avec succès.',
       excursion: updated
@@ -554,6 +580,19 @@ const cancelExcursion = async (req, res) => {
       }
     }
 
+    emitStockUpdated({
+      excursionId: excursion.id,
+      nb_places_restantes: excursion.nb_places_restantes,
+      nb_places_total: excursion.nb_places_total,
+      statut: 'annule',
+      reason: 'excursion_cancelled'
+    });
+    emitDashboardUpdated({
+      type: 'excursion_cancelled',
+      message: `Excursion annulée : "${excursion.titre}"`,
+      excursionId: excursion.id
+    }, excursion.organisateur_id);
+
     return res.status(200).json({ message: 'Excursion annulée et participants notifiés.' });
   } catch (error) {
     console.error('Erreur admin cancelExcursion:', error);
@@ -589,6 +628,19 @@ const completeExcursion = async (req, res) => {
         type: 'info'
       });
     }
+
+    emitStockUpdated({
+      excursionId: excursion.id,
+      nb_places_restantes: excursion.nb_places_restantes,
+      nb_places_total: excursion.nb_places_total,
+      statut: 'termine',
+      reason: 'excursion_completed'
+    });
+    emitDashboardUpdated({
+      type: 'excursion_completed',
+      message: `Excursion clôturée : "${excursion.titre}"`,
+      excursionId: excursion.id
+    }, excursion.organisateur_id);
 
     return res.status(200).json({ message: 'Excursion marquée comme terminée.' });
   } catch (error) {
@@ -628,10 +680,11 @@ const updateReservationStatus = async (req, res) => {
       return res.status(404).json({ erreur: 'Réservation introuvable.' });
     }
 
-    await prisma.$transaction(async (tx) => {
+    const updatedExc = await prisma.$transaction(async (tx) => {
+      let excResult = reservation.excursion;
       // Si passage de confirmée -> annulée : on rend les places
       if (reservation.statut === 'confirmée' && statut === 'annulée') {
-        await tx.excursion.update({
+        excResult = await tx.excursion.update({
           where: { id: reservation.excursion_id },
           data: { nb_places_restantes: { increment: reservation.nb_places } }
         });
@@ -642,7 +695,7 @@ const updateReservationStatus = async (req, res) => {
         if (exc.nb_places_restantes < reservation.nb_places) {
           throw new Error('Plus assez de places disponibles pour reconfirmer cette réservation.');
         }
-        await tx.excursion.update({
+        excResult = await tx.excursion.update({
           where: { id: reservation.excursion_id },
           data: { nb_places_restantes: { decrement: reservation.nb_places } }
         });
@@ -652,7 +705,23 @@ const updateReservationStatus = async (req, res) => {
         where: { id },
         data: { statut }
       });
+      return excResult;
     });
+
+    emitStockUpdated({
+      excursionId: updatedExc.id,
+      nb_places_restantes: updatedExc.nb_places_restantes,
+      nb_places_total: updatedExc.nb_places_total,
+      statut: updatedExc.statut,
+      reason: 'admin_reservation_updated'
+    });
+    emitDashboardUpdated({
+      type: 'reservation_status_updated',
+      message: `Réservation #${id} passée en "${statut}" (${reservation.excursion.titre})`,
+      reservationId: id,
+      excursionId: updatedExc.id,
+      statut
+    }, updatedExc.organisateur_id);
 
     await sendNotification({
       userId: reservation.utilisateur_id,
@@ -676,15 +745,39 @@ const deleteReservation = async (req, res) => {
       return res.status(404).json({ erreur: 'Réservation introuvable.' });
     }
 
-    await prisma.$transaction(async (tx) => {
+    const updatedExc = await prisma.$transaction(async (tx) => {
+      let excResult = null;
       if (reservation.statut === 'confirmée') {
-        await tx.excursion.update({
+        excResult = await tx.excursion.update({
           where: { id: reservation.excursion_id },
           data: { nb_places_restantes: { increment: reservation.nb_places } }
         });
       }
       await tx.reservation.delete({ where: { id } });
+      return excResult;
     });
+
+    if (updatedExc) {
+      emitStockUpdated({
+        excursionId: updatedExc.id,
+        nb_places_restantes: updatedExc.nb_places_restantes,
+        nb_places_total: updatedExc.nb_places_total,
+        statut: updatedExc.statut,
+        reason: 'admin_reservation_deleted'
+      });
+      emitDashboardUpdated({
+        type: 'reservation_deleted',
+        message: `Réservation #${id} supprimée (+${reservation.nb_places} place(s) libérée(s))`,
+        reservationId: id,
+        excursionId: updatedExc.id
+      }, updatedExc.organisateur_id);
+    } else {
+      emitDashboardUpdated({
+        type: 'reservation_deleted',
+        message: `Réservation #${id} supprimée`,
+        reservationId: id
+      });
+    }
 
     return res.status(200).json({ message: 'Réservation supprimée.' });
   } catch (error) {

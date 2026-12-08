@@ -1,5 +1,5 @@
 const prisma = require('../prisma');
-const { sendNotification } = require('../services/notificationService');
+const { sendNotification, emitStockUpdated, emitDashboardUpdated } = require('../services/notificationService');
 const { sendExcursionCancelledEmail, sendExcursionReminderEmail } = require('../services/emailService');
 
 const parseBool = (val) => val === true || val === 'true' || val === '1' || val === 1;
@@ -219,6 +219,19 @@ const createExcursion = async (req, res) => {
       }
     });
 
+    emitStockUpdated({
+      excursionId: excursion.id,
+      nb_places_restantes: excursion.nb_places_restantes,
+      nb_places_total: excursion.nb_places_total,
+      statut: excursion.statut,
+      reason: 'excursion_created'
+    });
+    emitDashboardUpdated({
+      type: 'excursion_created',
+      message: `Nouvelle excursion créée : "${excursion.titre}" (${excursion.nb_places_total} places)`,
+      excursionId: excursion.id
+    }, req.user.organisateurId);
+
     return res.status(201).json({
       message: 'Excursion créée.',
       excursion_id: excursion.id,
@@ -306,6 +319,19 @@ const updateExcursion = async (req, res) => {
       data: updateData
     });
 
+    emitStockUpdated({
+      excursionId: updated.id,
+      nb_places_restantes: updated.nb_places_restantes,
+      nb_places_total: updated.nb_places_total,
+      statut: updated.statut,
+      reason: 'excursion_updated'
+    });
+    emitDashboardUpdated({
+      type: 'excursion_updated',
+      message: `Excursion modifiée : "${updated.titre}"`,
+      excursionId: updated.id
+    }, req.user.organisateurId);
+
     return res.status(200).json({
       message: 'Excursion mise à jour avec succès.',
       excursion: updated
@@ -369,6 +395,19 @@ const cancelExcursion = async (req, res) => {
       }
     }
 
+    emitStockUpdated({
+      excursionId: excursion.id,
+      nb_places_restantes: excursion.nb_places_restantes,
+      nb_places_total: excursion.nb_places_total,
+      statut: 'annule',
+      reason: 'excursion_cancelled'
+    });
+    emitDashboardUpdated({
+      type: 'excursion_cancelled',
+      message: `Excursion annulée par l'organisateur : "${excursion.titre}"`,
+      excursionId: excursion.id
+    }, req.user.organisateurId);
+
     return res.status(200).json({
       message: 'Excursion annulée. Les participants ont été notifiés.'
     });
@@ -418,6 +457,19 @@ const completeExcursion = async (req, res) => {
         type: 'info'
       });
     }
+
+    emitStockUpdated({
+      excursionId: excursion.id,
+      nb_places_restantes: excursion.nb_places_restantes,
+      nb_places_total: excursion.nb_places_total,
+      statut: 'termine',
+      reason: 'excursion_completed'
+    });
+    emitDashboardUpdated({
+      type: 'excursion_completed',
+      message: `Excursion clôturée : "${excursion.titre}"`,
+      excursionId: excursion.id
+    }, req.user.organisateurId);
 
     return res.status(200).json({
       message: 'Excursion clôturée avec succès. Les participants peuvent désormais laisser un avis.'

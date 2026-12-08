@@ -70,13 +70,32 @@ const sendViaMailWebhook = async ({ to, subject, text, html }) => {
 /**
  * Envoi via l'API HTTP Brevo (port 443 HTTPS — jamais bloqué sur Render gratuit)
  */
-const sendViaBrevoApi = async ({ to, subject, text, html }) => {
+const sendViaBrevoApi = async ({ to, subject, text, html, attachments = [] }) => {
   const apiKey = process.env.BREVO_API_KEY;
   if (!apiKey) return null;
 
   const sender = parseSender();
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 8000);
+
+  const payload = {
+    sender,
+    to: [{ email: to }],
+    subject,
+    htmlContent: html,
+    textContent: text
+  };
+
+  if (Array.isArray(attachments) && attachments.length > 0) {
+    payload.attachment = attachments
+      .filter((att) => att && att.filename && att.content)
+      .map((att) => ({
+        name: att.filename,
+        content: Buffer.isBuffer(att.content)
+          ? att.content.toString('base64')
+          : Buffer.from(att.content).toString('base64')
+      }));
+  }
 
   try {
     const response = await fetch('https://api.brevo.com/v3/smtp/email', {
@@ -86,13 +105,7 @@ const sendViaBrevoApi = async ({ to, subject, text, html }) => {
         'content-type': 'application/json',
         'api-key': apiKey
       },
-      body: JSON.stringify({
-        sender,
-        to: [{ email: to }],
-        subject,
-        htmlContent: html,
-        textContent: text
-      }),
+      body: JSON.stringify(payload),
       signal: controller.signal
     });
 
@@ -191,7 +204,7 @@ const wrapHtmlTemplate = ({ title, subtitle, bodyHtml, headerGradient = 'linear-
 </html>
 `;
 
-const dispatchEmail = async ({ to, subject, text, html, logTag = 'EMAIL', fallbackUrl = null }) => {
+const dispatchEmail = async ({ to, subject, text, html, attachments = [], logTag = 'EMAIL', fallbackUrl = null }) => {
   // 1. Priorité 1 : Webhook HTTPS Google Apps Script (utilise directement delta0events@gmail.com sur port 443)
   if (process.env.MAIL_WEBHOOK_URL) {
     try {
@@ -206,7 +219,7 @@ const dispatchEmail = async ({ to, subject, text, html, logTag = 'EMAIL', fallba
   // 2. Priorité 2 : API HTTP Brevo (HTTPS port 443 — compatible Render gratuit)
   if (process.env.BREVO_API_KEY) {
     try {
-      await sendViaBrevoApi({ to, subject, text, html });
+      await sendViaBrevoApi({ to, subject, text, html, attachments });
       console.log(`[${logTag}] Envoyé à ${to} (mode: brevo-http)`);
       return { sent: true, mode: 'brevo', previewUrl: null, fallbackUrl };
     } catch (brevoErr) {
@@ -225,7 +238,8 @@ const dispatchEmail = async ({ to, subject, text, html, logTag = 'EMAIL', fallba
     to,
     subject,
     text,
-    html
+    html,
+    ...(Array.isArray(attachments) && attachments.length > 0 ? { attachments } : {})
   };
 
   try {
@@ -375,57 +389,103 @@ const sendPasswordResetEmail = async ({ to, prenom, nom, token }) => {
 };
 
 /**
- * 3. Email de confirmation de réservation (SF-13 / SF-18)
+ * 3. Email de confirmation de réservation avec récapitulatif complet & facture PDF (SF-13 / SF-18 / SF-30)
  */
 const sendReservationConfirmationEmail = async ({
   to,
   prenom,
+  nom = '',
   excursion,
   nbPlaces,
   montantTotal,
   reservationId,
   modePaiement = null,
-  referenceTransaction = null
+  telephonePaiement = null,
+  referenceTransaction = null,
+  datePaiement = null,
+  pdfBuffer = null
 }) => {
   const dateStr = new Date(excursion.date_excursion).toLocaleDateString('fr-FR', {
     weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'
   });
+  const year = new Date(datePaiement || Date.now()).getFullYear();
+  const invoiceNumber = `FAC-${year}-${String(reservationId).padStart(4, '0')}`;
   const detailUrl = `${getFrontendUrl()}/confirmation-paiement/${reservationId}`;
+  const unitPrice = excursion.prix ?? (nbPlaces ? montantTotal / nbPlaces : montantTotal);
 
-  const paymentRow = modePaiement
-    ? `<div><strong>Paiement :</strong> <span style="color:#059669;font-weight:700;">Payé via ${modePaiement}</span>${referenceTransaction ? ` (Réf. ${referenceTransaction})` : ''}</div>`
+  const inclusItems = [];
+  if (excursion.inclus_transport) inclusItems.push('Transport');
+  if (excursion.inclus_repas) inclusItems.push('Repas / Collation');
+  if (excursion.inclus_equipement) inclusItems.push('Équipement');
+  if (excursion.autres_inclus) inclusItems.push(excursion.autres_inclus);
+  const inclusText = inclusItems.length > 0 ? inclusItems.join(' • ') : 'Encadrement par guide certifié';
+
+  const paymentBlock = modePaiement
+    ? `
+      <div style="background-color:#ecfdf5;border:1px solid #a7f3d0;border-radius:12px;padding:14px 16px;margin-bottom:18px;font-size:13px;line-height:1.65;color:#065f46;">
+        <div style="font-weight:800;text-transform:uppercase;font-size:11px;letter-spacing:0.6px;margin-bottom:4px;">Paiement Mobile Money confirmé</div>
+        <div><strong>Facture N° :</strong> ${invoiceNumber}</div>
+        <div><strong>Opérateur :</strong> ${modePaiement}${telephonePaiement ? ` (${telephonePaiement})` : ''}</div>
+        ${referenceTransaction ? `<div><strong>Réf. transaction :</strong> <span style="font-family:'Courier New',monospace;font-weight:700;">${referenceTransaction}</span></div>` : ''}
+      </div>
+    `
     : '';
+
   const rdvRow = excursion.point_rendez_vous
-    ? `<div><strong>Point de rendez-vous :</strong> ${excursion.point_rendez_vous}</div>`
+    ? `<tr><td style="padding:6px 0;color:#64748b;width:42%;">Point de rendez-vous</td><td style="padding:6px 0;color:#065f46;font-weight:700;">${excursion.point_rendez_vous}</td></tr>`
     : '';
 
   const bodyHtml = `
-    <h2 style="margin:0 0 12px;font-size:20px;color:#0f172a;">Réservation confirmée ! 🎉</h2>
-    <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#475569;">
-      Bonjour <strong>${prenom}</strong>, votre réservation <strong>#${reservationId}</strong> est confirmée${modePaiement ? ' et payée' : ''}.
+    <h2 style="margin:0 0 10px;font-size:21px;color:#0f172a;">Réservation confirmée ! 🎉</h2>
+    <p style="margin:0 0 18px;font-size:14px;line-height:1.6;color:#475569;">
+      Bonjour <strong>${prenom}${nom ? ' ' + nom : ''}</strong>, merci pour votre confiance ! Voici le récapitulatif complet de votre commande <strong>#${reservationId}</strong> (${invoiceNumber}) :
     </p>
-    <div style="background-color:#f8fafc;border:1px solid #e2e8f0;border-radius:14px;padding:18px;margin-bottom:20px;font-size:13px;line-height:1.7;">
-      <div><strong>Excursion :</strong> ${excursion.titre}</div>
-      <div><strong>Lieu :</strong> ${excursion.lieu}</div>
-      ${rdvRow}
-      <div><strong>Date &amp; Heure :</strong> ${dateStr} à ${excursion.heure_debut}</div>
-      <div><strong>Places réservées :</strong> ${nbPlaces}</div>
-      <div><strong>Montant total :</strong> <span style="color:#059669;font-weight:700;">${Number(montantTotal).toLocaleString('fr-FR')} FCFA</span></div>
-      ${paymentRow}
+    ${paymentBlock}
+    <div style="background-color:#f8fafc;border:1px solid #e2e8f0;border-radius:14px;padding:18px;margin-bottom:20px;">
+      <div style="font-size:11px;font-weight:800;color:#047857;text-transform:uppercase;letter-spacing:0.8px;margin-bottom:10px;">
+        Récapitulatif de votre excursion
+      </div>
+      <table width="100%" cellpadding="0" cellspacing="0" style="font-size:13px;border-collapse:collapse;">
+        <tr><td style="padding:6px 0;color:#64748b;width:42%;">Excursion</td><td style="padding:6px 0;color:#0f172a;font-weight:700;">${excursion.titre}</td></tr>
+        <tr><td style="padding:6px 0;color:#64748b;">Lieu</td><td style="padding:6px 0;color:#0f172a;font-weight:600;">${excursion.lieu}</td></tr>
+        ${rdvRow}
+        <tr><td style="padding:6px 0;color:#64748b;">Date &amp; Heure</td><td style="padding:6px 0;color:#0f172a;font-weight:600;">${dateStr} à ${excursion.heure_debut}</td></tr>
+        <tr><td style="padding:6px 0;color:#64748b;">Inclus dans le tarif</td><td style="padding:6px 0;color:#334155;">${inclusText}</td></tr>
+        <tr><td style="padding:6px 0;color:#64748b;border-top:1px solid #e2e8f0;">Places réservées</td><td style="padding:6px 0;color:#0f172a;font-weight:700;border-top:1px solid #e2e8f0;">${nbPlaces} × ${Number(unitPrice).toLocaleString('fr-FR')} FCFA</td></tr>
+        <tr><td style="padding:6px 0;color:#64748b;">Frais de service</td><td style="padding:6px 0;color:#059669;font-weight:700;">Gratuit (0 FCFA)</td></tr>
+        <tr><td style="padding:10px 0 0;color:#0f172a;font-weight:800;font-size:14px;border-top:2px solid #cbd5e1;">Montant total</td><td style="padding:10px 0 0;color:#059669;font-weight:900;font-size:16px;border-top:2px solid #cbd5e1;">${Number(montantTotal).toLocaleString('fr-FR')} FCFA</td></tr>
+      </table>
     </div>
+    <p style="margin:0 0 18px;font-size:12.5px;line-height:1.55;color:#64748b;">
+      Votre facture officielle <strong>${invoiceNumber}</strong> est disponible au format PDF téléchargeable directement depuis votre reçu en ligne${pdfBuffer ? ' (et jointe à cet e-mail)' : ''}.
+    </p>
     <div style="text-align:center;">
-      <a href="${detailUrl}" style="display:inline-block;background-color:#059669;color:#ffffff;text-decoration:none;font-weight:700;font-size:14px;padding:12px 24px;border-radius:12px;">
-        Voir mon reçu de réservation
+      <a href="${detailUrl}" style="display:inline-block;background-color:#059669;color:#ffffff;text-decoration:none;font-weight:700;font-size:14px;padding:13px 26px;border-radius:12px;">
+        Voir mon reçu &amp; télécharger la facture PDF
       </a>
     </div>
   `;
 
+  const attachments = pdfBuffer
+    ? [{
+        filename: `Facture_Delta-Events_${reservationId}.pdf`,
+        content: pdfBuffer,
+        contentType: 'application/pdf'
+      }]
+    : [];
+
   return dispatchEmail({
     to,
-    subject: `Confirmation de réservation : ${excursion.titre} ✅`,
-    text: `Bonjour ${prenom}, votre réservation #${reservationId} pour "${excursion.titre}" (${nbPlaces} place(s), ${montantTotal} FCFA) le ${dateStr} à ${excursion.heure_debut} est confirmée.`,
-    html: wrapHtmlTemplate({ title: 'Confirmation de réservation', bodyHtml }),
-    logTag: 'EMAIL-BOOKING'
+    subject: `Facture ${invoiceNumber} & Confirmation : ${excursion.titre} ✅`,
+    text: `Bonjour ${prenom},\n\nVotre réservation #${reservationId} (${invoiceNumber}) pour "${excursion.titre}" (${nbPlaces} place(s), ${Number(montantTotal).toLocaleString('fr-FR')} FCFA) le ${dateStr} à ${excursion.heure_debut} est confirmée${modePaiement ? ` et payée via ${modePaiement} (Réf. ${referenceTransaction || ''})` : ''}.\nPoint de rendez-vous : ${excursion.point_rendez_vous || excursion.lieu}\nInclus : ${inclusText}\n\nTéléchargez votre facture PDF et consultez votre reçu ici : ${detailUrl}`,
+    html: wrapHtmlTemplate({
+      title: `Confirmation & Facture ${invoiceNumber}`,
+      subtitle: 'Reçu de commande & Confirmation de réservation',
+      bodyHtml
+    }),
+    attachments,
+    logTag: 'EMAIL-BOOKING',
+    fallbackUrl: detailUrl
   });
 };
 

@@ -5,11 +5,56 @@ let ioInstance = null;
 const initSocketIO = (io) => {
   ioInstance = io;
   io.on('connection', (socket) => {
-    // When a client authenticates with socket
+    // Abonnement aux notifications personnelles
     socket.on('join_user_room', (userId) => {
-      socket.join(`user_${userId}`);
+      if (userId) {
+        socket.join(`user_${userId}`);
+      }
+    });
+
+    // Abonnement temps réel pour le tableau de bord administrateur
+    socket.on('join_admin_room', () => {
+      socket.join('admin_room');
+    });
+
+    // Abonnement temps réel pour le tableau de bord organisateur
+    socket.on('join_organizer_room', (organisateurId) => {
+      if (organisateurId) {
+        socket.join(`organizer_${organisateurId}`);
+      }
     });
   });
+};
+
+/**
+ * Diffuse en temps réel la mise à jour du stock d'une excursion à tous les visiteurs connectés
+ */
+const emitStockUpdated = ({ excursionId, nb_places_restantes, nb_places_total, statut = 'actif', reason = 'update' }) => {
+  if (!ioInstance || !excursionId) return;
+  ioInstance.emit('stock_updated', {
+    excursionId: Number(excursionId),
+    nb_places_restantes: Number(nb_places_restantes),
+    nb_places_total: nb_places_total !== undefined ? Number(nb_places_total) : undefined,
+    statut,
+    reason,
+    timestamp: new Date().toISOString()
+  });
+};
+
+/**
+ * Diffuse en temps réel une mise à jour métier vers le tableau de bord administrateur
+ * (et optionnellement vers le tableau de bord de l'organisateur concerné)
+ */
+const emitDashboardUpdated = (payload, organisateurId = null) => {
+  if (!ioInstance) return;
+  const eventData = {
+    ...payload,
+    timestamp: new Date().toISOString()
+  };
+  ioInstance.to('admin_room').emit('dashboard_updated', eventData);
+  if (organisateurId) {
+    ioInstance.to(`organizer_${organisateurId}`).emit('dashboard_updated', eventData);
+  }
 };
 
 const sendNotification = async ({ userId, message, type = 'info' }) => {
@@ -35,5 +80,7 @@ const sendNotification = async ({ userId, message, type = 'info' }) => {
 
 module.exports = {
   initSocketIO,
-  sendNotification
+  sendNotification,
+  emitStockUpdated,
+  emitDashboardUpdated
 };

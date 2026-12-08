@@ -1,11 +1,12 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
+import { io } from 'socket.io-client';
 import {
   MapPin, Calendar, Clock, Star, Users, ArrowLeft, ShieldCheck,
   CheckCircle, AlertCircle, MessageSquare, Send, Sparkles, AlertTriangle,
   Bus, Utensils, Backpack, Navigation, XCircle, Smartphone
 } from 'lucide-react';
-import { fetchExcursionById, createReservation, submitReview, resolveAssetUrl } from '../services/api';
+import { API_ORIGIN, fetchExcursionById, createReservation, submitReview, resolveAssetUrl } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import MobileMoneyModal from '../components/MobileMoneyModal';
 
@@ -17,6 +18,8 @@ export default function ExcursionDetailsPage() {
   const [excursion, setExcursion] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [stockFlash, setStockFlash] = useState(false);
+  const flashTimerRef = useRef(null);
 
   // Booking & Mobile Money state (SF-13)
   const [nbPlaces, setNbPlaces] = useState(1);
@@ -48,6 +51,35 @@ export default function ExcursionDetailsPage() {
 
   useEffect(() => {
     loadData();
+  }, [id]);
+
+  // Synchronisation temps réel des places restantes sur cette excursion
+  useEffect(() => {
+    const socket = io(API_ORIGIN || undefined, {
+      transports: ['websocket', 'polling']
+    });
+
+    socket.on('stock_updated', (payload) => {
+      if (!payload || Number(payload.excursionId) !== Number(id)) return;
+      setExcursion((prev) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          nb_places_restantes: payload.nb_places_restantes,
+          ...(payload.nb_places_total !== undefined ? { nb_places_total: payload.nb_places_total } : {}),
+          ...(payload.statut ? { statut: payload.statut } : {})
+        };
+      });
+      setNbPlaces((prev) => Math.min(prev, Math.max(1, Number(payload.nb_places_restantes || 1))));
+      setStockFlash(true);
+      if (flashTimerRef.current) clearTimeout(flashTimerRef.current);
+      flashTimerRef.current = setTimeout(() => setStockFlash(false), 4500);
+    });
+
+    return () => {
+      if (flashTimerRef.current) clearTimeout(flashTimerRef.current);
+      socket.disconnect();
+    };
   }, [id]);
 
   // Ouvrir la modale Mobile Money avant validation de la réservation (SF-13)
@@ -521,13 +553,20 @@ export default function ExcursionDetailsPage() {
                 </div>
               </div>
 
-              <div className="text-right">
+              <div className="text-right space-y-1">
                 <span className="text-xs text-slate-400 font-semibold block">Disponibilité</span>
-                <span className={`text-xs font-bold px-2 py-0.5 rounded-full ${
+                <span className={`inline-block text-xs font-bold px-2.5 py-0.5 rounded-full transition-all ${
+                  stockFlash ? 'ring-2 ring-emerald-400 scale-105 ' : ''
+                }${
                   isComplet ? 'bg-red-100 text-red-700' : placesRestantes <= 5 ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'
                 }`}>
-                  {isComplet ? 'Complet' : `${placesRestantes} places`}
+                  {isComplet ? 'Complet' : `${placesRestantes} place${placesRestantes > 1 ? 's' : ''}`}
                 </span>
+                {stockFlash && (
+                  <span className="block text-[10px] font-bold text-emerald-600 animate-pulse">
+                    Mis à jour en direct
+                  </span>
+                )}
               </div>
             </div>
 
