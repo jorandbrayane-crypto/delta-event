@@ -116,9 +116,9 @@ export default function HomePage() {
         <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-14 pb-16 sm:pt-20 sm:pb-20 space-y-8">
           {/* Bloc éditorial (aligné à gauche sur écran large pour dégager les randonneurs et la cascade à droite) */}
           <div className="max-w-2xl space-y-5">
-            <div className="inline-flex items-center gap-2 bg-white/10 backdrop-blur-md px-4 py-1.5 rounded-full text-xs font-semibold text-emerald-200 border border-white/20 shadow-lg">
-              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-              <span>Delta-Events • Libreville, GABON • Excursions &amp; Plein Air</span>
+            <div className="inline-flex items-center gap-2 bg-white/10 backdrop-blur-md px-3 sm:px-4 py-1.5 rounded-full text-[11px] sm:text-xs font-semibold text-emerald-200 border border-white/20 shadow-lg max-w-full">
+              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
+              <span className="truncate">Delta-Events • Libreville, GABON • Plein Air</span>
             </div>
 
             <h1 className="text-3xl sm:text-5xl lg:text-6xl font-black tracking-tight text-white leading-[1.08] drop-shadow-sm">

@@ -82,19 +82,31 @@ export function DeltaLogoMark({ className = 'w-10 h-10', shadow = true }) {
  */
 export default function DeltaLogo({ dark = false, size = 'md', showTagline = true }) {
   const sizes = {
-    sm: { mark: 'w-9 h-9', title: 'text-lg', tag: 'text-[9.5px]' },
-    md: { mark: 'w-11 h-11', title: 'text-xl', tag: 'text-[10px]' },
-    lg: { mark: 'w-14 h-14', title: 'text-2xl', tag: 'text-xs' }
+    sm: {
+      mark: 'w-8 h-8 sm:w-9 sm:h-9',
+      title: 'text-base sm:text-lg',
+      tag: 'text-[8px] sm:text-[9.5px]'
+    },
+    md: {
+      mark: 'w-9 h-9 sm:w-11 sm:h-11',
+      title: 'text-base sm:text-xl',
+      tag: 'text-[8px] sm:text-[10px]'
+    },
+    lg: {
+      mark: 'w-12 h-12 sm:w-14 sm:h-14',
+      title: 'text-xl sm:text-2xl',
+      tag: 'text-[10px] sm:text-xs'
+    }
   };
   const cfg = sizes[size] || sizes.md;
 
   return (
-    <div className="inline-flex items-center gap-2.5 group select-none">
-      <div className="transition-transform duration-300 group-hover:scale-105 group-hover:-rotate-2">
+    <div className="inline-flex items-center gap-2 sm:gap-2.5 group select-none shrink-0">
+      <div className="transition-transform duration-300 group-hover:scale-105 group-hover:-rotate-2 shrink-0">
         <DeltaLogoMark className={cfg.mark} />
       </div>
-      <div className="flex flex-col leading-none">
-        <div className="flex items-baseline gap-0.5">
+      <div className="flex flex-col leading-none min-w-0">
+        <div className="flex items-baseline whitespace-nowrap">
           <span
             className={`font-black tracking-tight ${cfg.title} ${
               dark ? 'text-white' : 'text-slate-900'
@@ -110,7 +122,7 @@ export default function DeltaLogo({ dark = false, size = 'md', showTagline = tru
         </div>
         {showTagline && (
           <span
-            className={`${cfg.tag} font-semibold tracking-[0.14em] uppercase mt-0.5 ${
+            className={`${cfg.tag} font-semibold tracking-[0.08em] sm:tracking-[0.14em] uppercase mt-0.5 whitespace-nowrap ${
               dark ? 'text-emerald-300/80' : 'text-slate-400'
             }`}
           >
