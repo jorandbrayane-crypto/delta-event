@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, Link, useLocation } from 'react-router-dom';
-import { QRCodeSVG } from 'qrcode.react';
+import DeltaQrCode from '../components/DeltaQrCode';
 import {
   CheckCircle2, AlertTriangle, XCircle, Calendar, Clock, MapPin,
   Navigation, ShieldCheck, Users, QrCode, ArrowRight, LogIn
@@ -174,7 +174,7 @@ export default function VerifyTicketPage() {
             </div>
 
             <div className="bg-white p-2 rounded-xl border border-slate-200 shrink-0">
-              <QRCodeSVG value={currentUrl} size={100} level="M" />
+              <DeltaQrCode value={currentUrl} size={114} />
             </div>
           </div>
 

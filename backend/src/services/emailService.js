@@ -518,7 +518,7 @@ const sendReservationConfirmationEmail = async ({
         </p>
         ${sortedBillets.map((billet) => {
           const qrSrc = useHttpQrImage
-            ? `${publicApiBase}/api/reservations/billets/${encodeURIComponent(billet.code_unique)}/qr.png`
+            ? `${publicApiBase}/api/reservations/billets/${encodeURIComponent(billet.code_unique)}/qr.png?v=2`
             : `cid:qr_ticket_${billet.numero_place}@delta-events`;
           const verifyUrl = `${resolvedFrontend}/verifier-billet/${encodeURIComponent(billet.code_unique)}`;
           return `

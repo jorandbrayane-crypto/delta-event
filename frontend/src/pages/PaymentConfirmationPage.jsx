@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useLocation, Link } from 'react-router-dom';
-import { QRCodeSVG } from 'qrcode.react';
+import DeltaQrCode from '../components/DeltaQrCode';
 import {
   CheckCircle2, Calendar, MapPin, Navigation, Clock, Users,
   Smartphone, Printer, ArrowRight, ShieldCheck, AlertCircle, Receipt,
@@ -332,7 +332,7 @@ export default function PaymentConfirmationPage() {
                       {/* QR Code vectoriel haute netteté */}
                       <div className="flex flex-col items-center gap-1.5 sm:border-l sm:border-dashed sm:border-slate-200 sm:pl-4 shrink-0">
                         <div className="bg-white p-2 rounded-xl border border-slate-200 shadow-xs">
-                          <QRCodeSVG value={qrValue} size={122} level="M" />
+                          <DeltaQrCode value={qrValue} size={132} />
                         </div>
                         <span className="text-[9px] font-extrabold uppercase tracking-wider text-slate-400">
                           Scan organisateur
