@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import {
   Plus, Edit, Trash2, Users, DollarSign, Calendar,
   AlertTriangle, CheckCircle, X, Sparkles, RefreshCw,
-  Upload, Camera, Image, BellRing, CheckCheck, History, ExternalLink, Radio
+  Upload, Camera, Image, BellRing, CheckCheck, History, ExternalLink, Radio, QrCode
 } from 'lucide-react';
 import {
   fetchOrganizerDashboard,
@@ -11,9 +11,11 @@ import {
   cancelExcursion,
   completeExcursionApi,
   sendExcursionReminderApi,
+  scanTicketApi,
   resolveAssetUrl
 } from '../services/api';
 import { useAuth } from '../context/AuthContext';
+import TicketScannerModal from '../components/TicketScannerModal';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Composant : Sélecteur de photo (upload depuis la galerie)
@@ -96,6 +98,26 @@ export default function OrganizerDashboardPage() {
   const [editModalOpen, setEditModalOpen] = useState(false);
   const [participantsModalOpen, setParticipantsModalOpen] = useState(false);
   const [selectedExcursion, setSelectedExcursion] = useState(null);
+  const [scannerOpen, setScannerOpen] = useState(false);
+  const [quickScanLoading, setQuickScanLoading] = useState('');
+
+  const handleQuickCheckIn = async (codeUnique) => {
+    try {
+      setQuickScanLoading(codeUnique);
+      const res = await scanTicketApi(codeUnique);
+      setActionMessage({ type: 'success', text: res.message || 'Embarquement validé !', previewUrl: null });
+      const fresh = await fetchOrganizerDashboard();
+      setData(fresh);
+      if (selectedExcursion) {
+        const updatedExc = fresh.allExcursions?.find((e) => e.id === selectedExcursion.id);
+        if (updatedExc) setSelectedExcursion(updatedExc);
+      }
+    } catch (err) {
+      setActionMessage({ type: 'error', text: err.message || 'Erreur lors de la validation.', previewUrl: null });
+    } finally {
+      setQuickScanLoading('');
+    }
+  };
 
   // Form state
   const [formData, setFormData] = useState({
@@ -598,11 +620,16 @@ export default function OrganizerDashboardPage() {
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
           <button onClick={() => loadDashboard(false)}
             className="p-2.5 rounded-xl border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 transition shadow-xs"
             title="Actualiser">
             <RefreshCw className="w-4 h-4" />
+          </button>
+          <button onClick={() => setScannerOpen(true)}
+            className="inline-flex items-center gap-2 bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs sm:text-sm px-4 py-2.5 rounded-xl shadow-md transition">
+            <QrCode className="w-4 h-4 text-emerald-400" />
+            Scanner un billet (QR)
           </button>
           <button onClick={openCreateModal}
             className="inline-flex items-center gap-2 bg-brand-600 hover:bg-brand-500 text-white font-bold text-xs sm:text-sm px-4 py-2.5 rounded-xl shadow-md transition">
@@ -996,49 +1023,98 @@ export default function OrganizerDashboardPage() {
                 <div className="py-8 text-center text-slate-400">Aucun participant pour le moment.</div>
               ) : (
                 selectedExcursion.reservations?.map((r) => (
-                  <div key={r.id} className="py-3 flex items-center justify-between gap-4">
-                    <div className="flex items-center gap-2.5">
-                      <div className="w-8 h-8 rounded-full bg-brand-100 text-brand-700 flex items-center justify-center font-bold text-xs overflow-hidden shrink-0">
-                        {r.utilisateur?.photo ? (
-                          <img src={resolveUrl(r.utilisateur.photo)} alt="" className="w-full h-full object-cover" />
-                        ) : (
-                          r.utilisateur?.prenom?.[0] || 'U'
-                        )}
+                  <div key={r.id} className="py-3 space-y-2.5">
+                    <div className="flex items-center justify-between gap-4">
+                      <div className="flex items-center gap-2.5">
+                        <div className="w-8 h-8 rounded-full bg-brand-100 text-brand-700 flex items-center justify-center font-bold text-xs overflow-hidden shrink-0">
+                          {r.utilisateur?.photo ? (
+                            <img src={resolveUrl(r.utilisateur.photo)} alt="" className="w-full h-full object-cover" />
+                          ) : (
+                            r.utilisateur?.prenom?.[0] || 'U'
+                          )}
+                        </div>
+                        <div>
+                          <span className="font-bold text-slate-800 block">
+                            {r.utilisateur?.prenom} {r.utilisateur?.nom}
+                          </span>
+                          <span className="text-[11px] text-slate-400">
+                            {r.utilisateur?.email} · {r.utilisateur?.telephone || 'Pas de tél.'}
+                          </span>
+                        </div>
                       </div>
-                      <div>
-                        <span className="font-bold text-slate-800 block">
-                          {r.utilisateur?.prenom} {r.utilisateur?.nom}
+                      <div className="text-right shrink-0">
+                        <span className="font-bold text-slate-900 block">{r.nb_places} place(s)</span>
+                        <span className="text-[10px] text-emerald-600 font-semibold block">
+                          {r.montant_total.toLocaleString('fr-FR')} FCFA · {r.statut}
                         </span>
-                        <span className="text-[11px] text-slate-400">
-                          {r.utilisateur?.email} · {r.utilisateur?.telephone || 'Pas de tél.'}
+                        <span className={`inline-block mt-0.5 text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                          r.statut_paiement === 'payé'
+                            ? 'bg-emerald-100 text-emerald-800'
+                            : r.statut_paiement === 'remboursé'
+                              ? 'bg-sky-100 text-sky-800'
+                              : 'bg-amber-100 text-amber-800'
+                        }`}>
+                          {r.statut_paiement === 'payé'
+                            ? `Payé${r.mode_paiement ? ` · ${r.mode_paiement}` : ''}`
+                            : r.statut_paiement === 'remboursé'
+                              ? 'Remboursé'
+                              : 'En attente'}
                         </span>
                       </div>
                     </div>
-                    <div className="text-right shrink-0">
-                      <span className="font-bold text-slate-900 block">{r.nb_places} place(s)</span>
-                      <span className="text-[10px] text-emerald-600 font-semibold block">
-                        {r.montant_total.toLocaleString('fr-FR')} FCFA · {r.statut}
-                      </span>
-                      <span className={`inline-block mt-0.5 text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                        r.statut_paiement === 'payé'
-                          ? 'bg-emerald-100 text-emerald-800'
-                          : r.statut_paiement === 'remboursé'
-                            ? 'bg-sky-100 text-sky-800'
-                            : 'bg-amber-100 text-amber-800'
-                      }`}>
-                        {r.statut_paiement === 'payé'
-                          ? `Payé${r.mode_paiement ? ` · ${r.mode_paiement}` : ''}`
-                          : r.statut_paiement === 'remboursé'
-                            ? 'Remboursé'
-                            : 'En attente'}
-                      </span>
-                    </div>
+
+                    {/* Liste des billets individuels QR de cette réservation */}
+                    {Array.isArray(r.billets) && r.billets.length > 0 && (
+                      <div className="pl-10 space-y-1.5">
+                        {r.billets.map((b) => (
+                          <div
+                            key={b.id}
+                            className="flex flex-wrap items-center justify-between gap-2 bg-slate-50 border border-slate-200/80 rounded-xl px-2.5 py-1.5"
+                          >
+                            <div className="flex items-center gap-2 min-w-0">
+                              <QrCode className="w-3.5 h-3.5 text-brand-600 shrink-0" />
+                              <span className="text-[10px] font-extrabold text-slate-500">P{b.numero_place}</span>
+                              <code className="font-mono text-[11px] font-bold text-slate-800 truncate">{b.code_unique}</code>
+                            </div>
+                            {b.statut === 'utilisé' ? (
+                              <span className="text-[10px] font-extrabold text-sky-800 bg-sky-100 px-2 py-0.5 rounded-full">
+                                Présent{b.date_scan ? ` · ${new Date(b.date_scan).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}` : ''}
+                              </span>
+                            ) : b.statut === 'annulé' || r.statut === 'annulée' ? (
+                              <span className="text-[10px] font-bold text-red-700 bg-red-100 px-2 py-0.5 rounded-full">
+                                Annulé
+                              </span>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => handleQuickCheckIn(b.code_unique)}
+                                disabled={quickScanLoading === b.code_unique}
+                                className="text-[10px] font-extrabold text-white bg-emerald-600 hover:bg-emerald-500 px-2.5 py-1 rounded-lg transition disabled:opacity-60"
+                              >
+                                {quickScanLoading === b.code_unique ? '...' : 'Valider présence'}
+                              </button>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 ))
               )}
             </div>
 
-            <div className="pt-2 border-t border-slate-100 flex justify-end">
+            <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setParticipantsModalOpen(false);
+                  setScannerOpen(true);
+                }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-xl"
+              >
+                <QrCode className="w-3.5 h-3.5 text-emerald-400" />
+                Ouvrir le scanner caméra
+              </button>
               <button onClick={() => setParticipantsModalOpen(false)}
                 className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl">
                 Fermer
@@ -1047,6 +1123,13 @@ export default function OrganizerDashboardPage() {
           </div>
         </div>
       )}
+
+      {/* MODALE SCANNER QR CODE ORGANISATEUR (SF-31) */}
+      <TicketScannerModal
+        isOpen={scannerOpen}
+        onClose={() => setScannerOpen(false)}
+        onTicketScanned={() => loadDashboard(true)}
+      />
     </div>
   );
 }

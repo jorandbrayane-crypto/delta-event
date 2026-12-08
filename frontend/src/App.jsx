@@ -16,6 +16,7 @@ import VerifyEmailPage from './pages/VerifyEmailPage';
 import ResetPasswordPage from './pages/ResetPasswordPage';
 import ProfilePage from './pages/ProfilePage';
 import PaymentConfirmationPage from './pages/PaymentConfirmationPage';
+import VerifyTicketPage from './pages/VerifyTicketPage';
 
 // Protected Route Component
 const ProtectedRoute = ({ children, allowedRole = null }) => {
@@ -89,6 +90,7 @@ export default function App() {
               <Route path="/verifier-email" element={<VerifyEmailPage />} />
               <Route path="/reinitialiser-mot-de-passe/:token" element={<ResetPasswordPage />} />
               <Route path="/reinitialiser-mot-de-passe" element={<ResetPasswordPage />} />
+              <Route path="/verifier-billet/:code" element={<VerifyTicketPage />} />
 
               {/* Client protected routes */}
               <Route

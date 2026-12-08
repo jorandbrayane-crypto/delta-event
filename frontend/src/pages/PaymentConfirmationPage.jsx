@@ -1,9 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useLocation, Link } from 'react-router-dom';
+import { QRCodeSVG } from 'qrcode.react';
 import {
   CheckCircle2, Calendar, MapPin, Navigation, Clock, Users,
   Smartphone, Printer, ArrowRight, ShieldCheck, AlertCircle, Receipt,
-  FileDown, MailCheck
+  FileDown, MailCheck, QrCode, Copy, Check, ExternalLink
 } from 'lucide-react';
 import { fetchReservationById, downloadReservationInvoicePdf } from '../services/api';
 import { DeltaLogoMark } from '../components/DeltaLogo';
@@ -16,6 +17,17 @@ export default function PaymentConfirmationPage() {
   const [error, setError] = useState('');
   const [pdfLoading, setPdfLoading] = useState(false);
   const [pdfError, setPdfError] = useState('');
+  const [copiedCode, setCopiedCode] = useState('');
+
+  const handleCopyCode = async (code) => {
+    try {
+      await navigator.clipboard.writeText(code);
+      setCopiedCode(code);
+      setTimeout(() => setCopiedCode((prev) => (prev === code ? '' : prev)), 2000);
+    } catch {
+      // ignore clipboard errors
+    }
+  };
 
   const handleDownloadPdf = async () => {
     try {
@@ -207,13 +219,114 @@ export default function PaymentConfirmationPage() {
             </div>
           </div>
 
+          {/* BILLETS INDIVIDUELS AVEC QR CODE UNIQUE PAR PARTICIPANT (SF-31) */}
+          {Array.isArray(reservation.billets) && reservation.billets.length > 0 && (
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-xs font-extrabold uppercase tracking-wider text-brand-700 flex items-center gap-1.5">
+                  <QrCode className="w-4 h-4" />
+                  Billets d'embarquement individuels ({reservation.billets.length} QR code{reservation.billets.length > 1 ? 's' : ''})
+                </h2>
+                <span className="text-[11px] font-semibold text-slate-500">
+                  1 QR code unique par participant à présenter au départ
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3.5">
+                {reservation.billets.map((billet) => {
+                  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://delta-event.netlify.app';
+                  const verifyPath = `/verifier-billet/${encodeURIComponent(billet.code_unique)}`;
+                  const qrValue = `${origin}${verifyPath}`;
+                  const isUsed = billet.statut === 'utilisé';
+                  const isCanceled = billet.statut === 'annulé' || reservation.statut === 'annulée';
+
+                  return (
+                    <div
+                      key={billet.id || billet.code_unique}
+                      className="rounded-2xl border border-slate-200 border-l-4 border-l-emerald-600 bg-white p-4 shadow-xs flex flex-col sm:flex-row items-center justify-between gap-4 break-inside-avoid"
+                    >
+                      <div className="space-y-2 flex-1 min-w-0 w-full">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="inline-flex items-center gap-1 bg-emerald-50 text-emerald-800 border border-emerald-200 text-[11px] font-extrabold px-2.5 py-0.5 rounded-full">
+                            Participant {billet.numero_place} / {reservation.billets.length}
+                          </span>
+                          <span className={`inline-flex items-center gap-1 text-[10px] font-extrabold px-2.5 py-0.5 rounded-full ${
+                            isCanceled
+                              ? 'bg-red-100 text-red-700'
+                              : isUsed
+                                ? 'bg-sky-100 text-sky-800'
+                                : 'bg-emerald-100 text-emerald-800'
+                          }`}>
+                            {isCanceled
+                              ? 'Annulé'
+                              : isUsed
+                                ? `Scanné${billet.date_scan ? ` à ${new Date(billet.date_scan).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}` : ''}`
+                                : 'Valide · Prêt à scanner'}
+                          </span>
+                        </div>
+
+                        <div>
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                            Code de billet unique
+                          </span>
+                          <div className="mt-1 flex flex-wrap items-center gap-2">
+                            <code className="font-mono text-xs sm:text-sm font-black text-slate-900 bg-slate-100 px-3 py-1.5 rounded-lg border border-slate-200 select-all">
+                              {billet.code_unique}
+                            </code>
+                            <button
+                              type="button"
+                              onClick={() => handleCopyCode(billet.code_unique)}
+                              className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-600 hover:text-brand-700 bg-slate-100 hover:bg-brand-50 px-2.5 py-1.5 rounded-lg transition print:hidden"
+                              title="Copier le code du billet"
+                            >
+                              {copiedCode === billet.code_unique ? (
+                                <>
+                                  <Check className="w-3.5 h-3.5 text-emerald-600" /> Copié
+                                </>
+                              ) : (
+                                <>
+                                  <Copy className="w-3.5 h-3.5" /> Copier
+                                </>
+                              )}
+                            </button>
+                          </div>
+                        </div>
+
+                        <p className="text-[11px] text-slate-500 leading-snug">
+                          Présentez ce QR code à l'organisateur au point de rendez-vous ({exc.point_rendez_vous || exc.lieu}).
+                        </p>
+
+                        <Link
+                          to={verifyPath}
+                          className="inline-flex items-center gap-1 text-[11px] font-bold text-brand-700 hover:text-brand-800 hover:underline print:hidden"
+                        >
+                          <ExternalLink className="w-3 h-3" /> Ouvrir la fiche de vérification de ce billet
+                        </Link>
+                      </div>
+
+                      {/* QR Code vectoriel haute netteté */}
+                      <div className="flex flex-col items-center gap-1.5 sm:border-l sm:border-dashed sm:border-slate-200 sm:pl-4 shrink-0">
+                        <div className="bg-white p-2 rounded-xl border border-slate-200 shadow-xs">
+                          <QRCodeSVG value={qrValue} size={122} level="M" />
+                        </div>
+                        <span className="text-[9px] font-extrabold uppercase tracking-wider text-slate-400">
+                          Scan organisateur
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           {/* Notification e-mail + Facture PDF disponible */}
           <div className="flex items-start gap-3 p-3.5 rounded-2xl bg-emerald-50/80 border border-emerald-200/80 text-xs text-emerald-900 print:hidden">
             <MailCheck className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
             <div>
-              <p className="font-bold">E-mail de confirmation envoyé</p>
+              <p className="font-bold">E-mail de confirmation &amp; billets QR envoyés</p>
               <p className="text-[11px] text-emerald-800/90 mt-0.5">
-                Un récapitulatif complet de votre commande (facture n° <strong>FAC-{new Date(reservation.date_paiement || reservation.created_at).getFullYear()}-{String(reservation.id).padStart(4, '0')}</strong>) a été transmis à votre adresse e-mail et les places disponibles ont été mises à jour instantanément.
+                Votre récapitulatif (facture n° <strong>FAC-{new Date(reservation.date_paiement || reservation.created_at).getFullYear()}-{String(reservation.id).padStart(4, '0')}</strong>) et vos <strong>{reservation.nb_places} QR code(s) individuel(s)</strong> ont été envoyés par e-mail et inclus dans la facture PDF ci-dessous.
               </p>
             </div>
           </div>
@@ -237,7 +350,7 @@ export default function PaymentConfirmationPage() {
               ) : (
                 <FileDown className="w-4 h-4" />
               )}
-              {pdfLoading ? 'Génération PDF...' : 'Télécharger la facture PDF'}
+              {pdfLoading ? 'Génération PDF...' : 'Facture & Billets PDF'}
             </button>
 
             <button

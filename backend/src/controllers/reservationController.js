@@ -1,8 +1,22 @@
 const crypto = require('crypto');
+const jwt = require('jsonwebtoken');
 const prisma = require('../prisma');
+const { JWT_SECRET } = require('../middlewares/auth');
 const { sendNotification, emitStockUpdated, emitDashboardUpdated } = require('../services/notificationService');
 const { sendReservationConfirmationEmail } = require('../services/emailService');
 const { generateInvoicePdfBuffer } = require('../services/invoiceService');
+const {
+  ensureBilletsForReservation,
+  extractTicketCode,
+  generateTicketQrPngBuffer
+} = require('../services/ticketService');
+
+const resolveApiBaseFromReq = (req) => {
+  if (process.env.RENDER_EXTERNAL_URL) return process.env.RENDER_EXTERNAL_URL.replace(/\/$/, '');
+  const proto = (req.headers['x-forwarded-proto'] || req.protocol || 'http').split(',')[0].trim();
+  const host = req.headers['x-forwarded-host'] || req.get('host');
+  return host ? `${proto}://${host}` : 'http://localhost:5000';
+};
 
 /**
  * Validation & simulation sécurisée d'une transaction Mobile Money (Gabon : Airtel Money / Moov Money)
@@ -184,7 +198,11 @@ const createReservation = async (req, res) => {
         }
       });
 
-      return { reservation, excursion, updatedExcursion, montantTotal };
+      // Générer 1 billet QR unique par participant dans la même transaction atomique
+      const billets = await ensureBilletsForReservation(reservation, tx);
+      reservation.billets = billets;
+
+      return { reservation, excursion, updatedExcursion, montantTotal, billets };
     });
 
     // Mise à jour en temps réel du stock (catalogue & fiche) et des tableaux de bord (Admin & Organisateur)
@@ -224,10 +242,12 @@ const createReservation = async (req, res) => {
     });
 
     if (req.user.email) {
+      const originUrl = req.headers.origin || null;
+      const apiBaseUrl = resolveApiBaseFromReq(req);
       (async () => {
         let pdfBuffer = null;
         try {
-          pdfBuffer = await generateInvoicePdfBuffer(resultat.reservation);
+          pdfBuffer = await generateInvoicePdfBuffer(resultat.reservation, originUrl);
         } catch (pdfErr) {
           console.error('Erreur génération PDF email:', pdfErr.message);
         }
@@ -244,7 +264,9 @@ const createReservation = async (req, res) => {
           referenceTransaction: paymentInfo?.reference || null,
           datePaiement: paymentInfo?.datePaiement || resultat.reservation.created_at,
           pdfBuffer,
-          frontendUrl: req.headers.origin || null
+          billets: resultat.billets,
+          frontendUrl: originUrl,
+          apiBaseUrl
         });
       })().catch((err) => console.error('Erreur envoi email réservation:', err.message));
     }
@@ -267,6 +289,7 @@ const createReservation = async (req, res) => {
       date_paiement: resultat.reservation.date_paiement,
       montant_total: resultat.montantTotal,
       nb_places_restantes: resultat.updatedExcursion.nb_places_restantes,
+      billets: resultat.billets,
       reservation: resultat.reservation,
       excursion: resultat.reservation.excursion
     });
@@ -344,6 +367,10 @@ const payExistingReservation = async (req, res) => {
       }
     });
 
+    // S'assurer que les billets QR individuels existent pour cette réservation
+    const billets = await ensureBilletsForReservation(updated);
+    updated.billets = billets;
+
     // Mise à jour temps réel du tableau de bord Admin & Organisateur + stock
     emitStockUpdated({
       excursionId: reservation.excursion_id,
@@ -374,10 +401,12 @@ const payExistingReservation = async (req, res) => {
 
     const targetEmail = updated.utilisateur?.email || req.user.email;
     if (targetEmail) {
+      const originUrl = req.headers.origin || null;
+      const apiBaseUrl = resolveApiBaseFromReq(req);
       (async () => {
         let pdfBuffer = null;
         try {
-          pdfBuffer = await generateInvoicePdfBuffer(updated);
+          pdfBuffer = await generateInvoicePdfBuffer(updated, originUrl);
         } catch (pdfErr) {
           console.error('Erreur génération PDF email paiement:', pdfErr.message);
         }
@@ -394,7 +423,9 @@ const payExistingReservation = async (req, res) => {
           referenceTransaction: paymentResult.reference,
           datePaiement: paymentResult.datePaiement,
           pdfBuffer,
-          frontendUrl: req.headers.origin || null
+          billets,
+          frontendUrl: originUrl,
+          apiBaseUrl
         });
       })().catch((err) => console.error('Erreur envoi email paiement:', err.message));
     }
@@ -415,6 +446,7 @@ const payExistingReservation = async (req, res) => {
       telephone_paiement: updated.telephone_paiement,
       reference_transaction: updated.reference_transaction,
       date_paiement: updated.date_paiement,
+      billets,
       reservation: updated
     });
   } catch (error) {
@@ -459,8 +491,9 @@ const downloadInvoicePdf = async (req, res) => {
       return res.status(403).json({ erreur: 'Accès non autorisé à cette facture.' });
     }
 
-    const pdfBuffer = await generateInvoicePdfBuffer(reservation);
-    const filename = `Facture_Delta-Events_${reservation.id}.pdf`;
+    reservation.billets = await ensureBilletsForReservation(reservation);
+    const pdfBuffer = await generateInvoicePdfBuffer(reservation, req.headers.origin || null);
+    const filename = `Facture_Billets_Delta-Events_${reservation.id}.pdf`;
 
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
@@ -486,6 +519,9 @@ const getReservationById = async (req, res) => {
         utilisateur: {
           select: { id: true, nom: true, prenom: true, email: true, telephone: true }
         },
+        billets: {
+          orderBy: { numero_place: 'asc' }
+        },
         excursion: {
           include: {
             organisateur: {
@@ -500,8 +536,17 @@ const getReservationById = async (req, res) => {
       return res.status(404).json({ erreur: 'Réservation introuvable.' });
     }
 
-    if (reservation.utilisateur_id !== req.user.id && req.user.role !== 'admin') {
+    const isOwner = reservation.utilisateur_id === req.user.id;
+    const isAdmin = req.user.role === 'admin';
+    const isOrganizer = req.user.organisateurId && reservation.excursion?.organisateur_id === req.user.organisateurId;
+
+    if (!isOwner && !isAdmin && !isOrganizer) {
       return res.status(403).json({ erreur: 'Accès non autorisé à ce reçu.' });
+    }
+
+    // Garantir que les N billets individuels (1 par participant) existent même pour d'anciennes réservations
+    if (!reservation.billets || reservation.billets.length < reservation.nb_places) {
+      reservation.billets = await ensureBilletsForReservation(reservation);
     }
 
     return res.status(200).json(reservation);
@@ -556,7 +601,7 @@ const cancelReservation = async (req, res) => {
 
     const wasPaid = reservation.statut_paiement === 'payé';
 
-    // Transaction pour réincrémenter les places
+    // Transaction pour réincrémenter les places et invalider les billets QR associés
     const updatedExcursion = await prisma.$transaction(async (tx) => {
       await tx.reservation.update({
         where: { id },
@@ -564,6 +609,11 @@ const cancelReservation = async (req, res) => {
           statut: 'annulée',
           ...(wasPaid ? { statut_paiement: 'remboursé' } : {})
         }
+      });
+
+      await tx.billet.updateMany({
+        where: { reservation_id: id },
+        data: { statut: 'annulé' }
       });
 
       return tx.excursion.update({
@@ -632,6 +682,9 @@ const getMyReservations = async (req, res) => {
     const reservations = await prisma.reservation.findMany({
       where: { utilisateur_id: req.user.id },
       include: {
+        billets: {
+          orderBy: { numero_place: 'asc' }
+        },
         excursion: {
           include: {
             organisateur: {
@@ -650,10 +703,326 @@ const getMyReservations = async (req, res) => {
       orderBy: { created_at: 'desc' }
     });
 
+    // Backfill silencieux si d'anciennes réservations n'avaient pas encore de billets QR
+    for (const r of reservations) {
+      if (!r.billets || r.billets.length < r.nb_places) {
+        r.billets = await ensureBilletsForReservation(r);
+      }
+    }
+
     return res.status(200).json(reservations);
   } catch (error) {
     console.error('Erreur getMyReservations:', error);
     return res.status(500).json({ erreur: 'Erreur lors de la récupération des réservations' });
+  }
+};
+
+// SF-31: Image PNG du QR code d'un billet individuel (utilisable dans les e-mails Gmail & PDF)
+const getTicketQrImage = async (req, res) => {
+  try {
+    const code = extractTicketCode(req.params.code);
+    if (!code) {
+      return res.status(400).json({ erreur: 'Code billet invalide.' });
+    }
+
+    const billet = await prisma.billet.findUnique({
+      where: { code_unique: code },
+      select: { id: true, code_unique: true }
+    });
+
+    if (!billet) {
+      return res.status(404).json({ erreur: 'Billet introuvable.' });
+    }
+
+    const pngBuffer = await generateTicketQrPngBuffer(billet.code_unique);
+    res.setHeader('Content-Type', 'image/png');
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    return res.status(200).send(pngBuffer);
+  } catch (error) {
+    console.error('Erreur getTicketQrImage:', error);
+    return res.status(500).json({ erreur: 'Impossible de générer le QR code.' });
+  }
+};
+
+// Helper : décodage optionnel du JWT pour savoir si le visiteur qui consulte /verifier-billet/:code est l'organisateur ou l'admin
+const getOptionalUserFromReq = async (req) => {
+  try {
+    const authHeader = req.headers.authorization;
+    if (!authHeader || !authHeader.startsWith('Bearer ')) return null;
+    const token = authHeader.split(' ')[1];
+    const decoded = jwt.verify(token, JWT_SECRET);
+    const user = await prisma.utilisateur.findUnique({
+      where: { id: decoded.id },
+      include: { organisateur: true }
+    });
+    if (!user || user.statut === 'suspendu') return null;
+    return {
+      id: user.id,
+      role: user.role,
+      organisateurId: user.organisateur?.id || null
+    };
+  } catch {
+    return null;
+  }
+};
+
+// SF-31: Consultation / vérification d'un billet individuel via son code unique ou QR code
+const verifyTicketByCode = async (req, res) => {
+  try {
+    const code = extractTicketCode(req.params.code);
+    if (!code) {
+      return res.status(400).json({ erreur: 'Code de billet manquant ou invalide.' });
+    }
+
+    const billet = await prisma.billet.findUnique({
+      where: { code_unique: code },
+      include: {
+        reservation: {
+          include: {
+            utilisateur: {
+              select: { id: true, nom: true, prenom: true, email: true, telephone: true }
+            },
+            billets: {
+              select: { id: true, statut: true }
+            },
+            excursion: {
+              include: {
+                organisateur: {
+                  select: { id: true, nom_structure: true }
+                }
+              }
+            }
+          }
+        }
+      }
+    });
+
+    if (!billet) {
+      return res.status(404).json({
+        valide: false,
+        code: 'TICKET_NOT_FOUND',
+        erreur: 'Ce billet est introuvable ou non reconnu par Delta-Events.'
+      });
+    }
+
+    const viewer = await getOptionalUserFromReq(req);
+    const resv = billet.reservation;
+    const exc = resv.excursion;
+    const isAdmin = viewer?.role === 'admin';
+    const isOwnerOrganizer = viewer?.role === 'organisateur' && viewer.organisateurId === exc.organisateur_id;
+    const isClientOwner = viewer?.id === resv.utilisateur_id;
+    const canCheckIn = Boolean(isAdmin || isOwnerOrganizer);
+    const isCancelled = billet.statut === 'annulé' || resv.statut === 'annulée' || exc.statut === 'annule';
+    const alreadyScanned = billet.statut === 'utilisé';
+
+    // Masquer les données sensibles si consultation publique anonyme (non connecté)
+    const clientDisplay = canCheckIn || isClientOwner
+      ? `${resv.utilisateur?.prenom || ''} ${resv.utilisateur?.nom || ''}`.trim()
+      : `${resv.utilisateur?.prenom || 'Participant'} ${(resv.utilisateur?.nom || '')[0] ? resv.utilisateur.nom[0] + '.' : ''}`.trim();
+
+    return res.status(200).json({
+      valide: !isCancelled,
+      canCheckIn,
+      alreadyScanned,
+      isCancelled,
+      billet: {
+        id: billet.id,
+        code_unique: billet.code_unique,
+        numero_place: billet.numero_place,
+        total_places: resv.nb_places,
+        statut: isCancelled ? 'annulé' : billet.statut,
+        date_scan: billet.date_scan
+      },
+      reservation: {
+        id: resv.id,
+        statut: resv.statut,
+        statut_paiement: resv.statut_paiement,
+        mode_paiement: resv.mode_paiement,
+        reference_transaction: resv.reference_transaction,
+        montant_total: resv.montant_total,
+        nb_places: resv.nb_places,
+        client_nom: clientDisplay,
+        ...(canCheckIn || isClientOwner
+          ? {
+              client_email: resv.utilisateur?.email,
+              client_telephone: resv.utilisateur?.telephone || resv.telephone_paiement
+            }
+          : {})
+      },
+      excursion: {
+        id: exc.id,
+        titre: exc.titre,
+        lieu: exc.lieu,
+        point_rendez_vous: exc.point_rendez_vous,
+        date_excursion: exc.date_excursion,
+        heure_debut: exc.heure_debut,
+        statut: exc.statut,
+        organisateur: exc.organisateur?.nom_structure
+      }
+    });
+  } catch (error) {
+    console.error('Erreur verifyTicketByCode:', error);
+    return res.status(500).json({ erreur: 'Erreur lors de la vérification du billet.' });
+  }
+};
+
+// SF-31: Scan / validation d'embarquement (Check-in) d'un billet par l'organisateur ou l'administrateur
+const scanTicket = async (req, res) => {
+  try {
+    if (req.user.role !== 'organisateur' && req.user.role !== 'admin') {
+      return res.status(403).json({
+        code: 'FORBIDDEN',
+        erreur: 'Seuls les organisateurs et administrateurs peuvent scanner les billets.'
+      });
+    }
+
+    const rawCode = req.body.code || req.body.code_unique || req.body.qrData || '';
+    const code = extractTicketCode(rawCode);
+    if (!code) {
+      return res.status(400).json({
+        code: 'INVALID_CODE',
+        erreur: 'Veuillez scanner un QR code valide ou saisir un code de billet (ex : DE-2026-0013-P1-XXXX).'
+      });
+    }
+
+    const billet = await prisma.billet.findUnique({
+      where: { code_unique: code },
+      include: {
+        reservation: {
+          include: {
+            utilisateur: {
+              select: { id: true, nom: true, prenom: true, email: true, telephone: true }
+            },
+            excursion: {
+              include: {
+                organisateur: {
+                  select: { id: true, nom_structure: true, utilisateur_id: true }
+                }
+              }
+            }
+          }
+        }
+      }
+    });
+
+    if (!billet) {
+      return res.status(404).json({
+        code: 'TICKET_NOT_FOUND',
+        erreur: `Billet "${code}" introuvable. Ce QR code n'est pas reconnu par Delta-Events.`
+      });
+    }
+
+    const resv = billet.reservation;
+    const exc = resv.excursion;
+
+    if (req.user.role === 'organisateur' && exc.organisateur_id !== req.user.organisateurId) {
+      return res.status(403).json({
+        code: 'WRONG_ORGANIZER',
+        erreur: `Ce billet concerne "${exc.titre}", géré par ${exc.organisateur?.nom_structure || 'un autre organisateur'}.`
+      });
+    }
+
+    const summary = {
+      code_unique: billet.code_unique,
+      numero_place: billet.numero_place,
+      total_places: resv.nb_places,
+      reservation_id: resv.id,
+      client_nom: `${resv.utilisateur?.prenom || ''} ${resv.utilisateur?.nom || ''}`.trim(),
+      client_email: resv.utilisateur?.email,
+      client_telephone: resv.utilisateur?.telephone || resv.telephone_paiement,
+      statut_paiement: resv.statut_paiement,
+      mode_paiement: resv.mode_paiement,
+      excursion_id: exc.id,
+      excursion_titre: exc.titre,
+      excursion_lieu: exc.lieu,
+      point_rendez_vous: exc.point_rendez_vous,
+      date_excursion: exc.date_excursion,
+      heure_debut: exc.heure_debut
+    };
+
+    if (billet.statut === 'annulé' || resv.statut === 'annulée' || exc.statut === 'annule') {
+      return res.status(409).json({
+        code: 'TICKET_CANCELLED',
+        erreur: 'Embarquement refusé : ce billet ou cette réservation a été annulé(e).',
+        billet: { ...summary, statut: 'annulé', date_scan: billet.date_scan }
+      });
+    }
+
+    if (billet.statut === 'utilisé') {
+      const scanTimeStr = billet.date_scan
+        ? new Date(billet.date_scan).toLocaleString('fr-FR', {
+            day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit'
+          })
+        : 'précédemment';
+      return res.status(409).json({
+        code: 'ALREADY_SCANNED',
+        erreur: `Doublon détecté : ce billet (Participant ${billet.numero_place}/${resv.nb_places}) a déjà été scanné le ${scanTimeStr}.`,
+        billet: { ...summary, statut: 'utilisé', date_scan: billet.date_scan }
+      });
+    }
+
+    const now = new Date();
+    const updatedBillet = await prisma.billet.update({
+      where: { id: billet.id },
+      data: {
+        statut: 'utilisé',
+        date_scan: now,
+        scanne_par_id: req.user.id
+      }
+    });
+
+    // Statistiques d'embarquement en direct sur cette excursion
+    const [checkedInCount, totalValidCount] = await Promise.all([
+      prisma.billet.count({
+        where: {
+          statut: 'utilisé',
+          reservation: { excursion_id: exc.id, statut: { not: 'annulée' } }
+        }
+      }),
+      prisma.billet.count({
+        where: {
+          statut: { in: ['valide', 'utilisé'] },
+          reservation: { excursion_id: exc.id, statut: { not: 'annulée' } }
+        }
+      })
+    ]);
+
+    // Notification client + mise à jour temps réel Admin & Organisateur
+    await sendNotification({
+      userId: resv.utilisateur_id,
+      message: `Embarquement validé ✅ — Votre billet Participant ${billet.numero_place}/${resv.nb_places} (${billet.code_unique}) pour "${exc.titre}" a été scanné au point de rendez-vous.`,
+      type: 'confirmation'
+    });
+
+    emitDashboardUpdated(
+      {
+        type: 'ticket_scanned',
+        message: `Check-in QR validé : ${summary.client_nom} (Participant ${billet.numero_place}/${resv.nb_places}) sur "${exc.titre}" (${checkedInCount}/${totalValidCount} embarqués)`,
+        reservationId: resv.id,
+        excursionId: exc.id,
+        billetCode: billet.code_unique
+      },
+      exc.organisateur_id
+    );
+
+    return res.status(200).json({
+      code: 'CHECKIN_SUCCESS',
+      message: `Embarquement validé ! ${summary.client_nom} — Participant ${billet.numero_place}/${resv.nb_places}.`,
+      billet: {
+        ...summary,
+        id: updatedBillet.id,
+        statut: updatedBillet.statut,
+        date_scan: updatedBillet.date_scan
+      },
+      progress: {
+        checkedIn: checkedInCount,
+        total: totalValidCount
+      }
+    });
+  } catch (error) {
+    console.error('Erreur scanTicket:', error);
+    return res.status(500).json({ erreur: 'Erreur lors du scan du billet.' });
   }
 };
 
@@ -663,5 +1032,8 @@ module.exports = {
   downloadInvoicePdf,
   getReservationById,
   cancelReservation,
-  getMyReservations
+  getMyReservations,
+  getTicketQrImage,
+  verifyTicketByCode,
+  scanTicket
 };

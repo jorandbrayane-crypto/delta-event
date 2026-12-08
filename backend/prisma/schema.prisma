@@ -98,8 +98,25 @@ model Reservation {
 
   utilisateur    Utilisateur @relation(fields: [utilisateur_id], references: [id], onDelete: Cascade)
   excursion      Excursion   @relation(fields: [excursion_id], references: [id], onDelete: Cascade)
+  billets        Billet[]
 
   @@map("reservations")
+}
+
+model Billet {
+  id             Int         @id @default(autoincrement())
+  reservation_id Int
+  numero_place   Int         // 1, 2, 3... (1 billet unique par participant)
+  code_unique    String      @unique @db.VarChar(64) // ex: DE-2026-0013-P1-A7F3
+  statut         String      @default("valide") @db.VarChar(20) // "valide", "utilisé", "annulé"
+  date_scan      DateTime?
+  scanne_par_id  Int?
+  created_at     DateTime    @default(now())
+
+  reservation    Reservation @relation(fields: [reservation_id], references: [id], onDelete: Cascade)
+
+  @@index([reservation_id])
+  @@map("billets")
 }
 
 model Avis {

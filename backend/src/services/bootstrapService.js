@@ -1,4 +1,5 @@
 const prisma = require('../prisma');
+const { ensureBilletsForReservation } = require('./ticketService');
 
 // Migration automatique & non destructive des 5 excursions par défaut vers Libreville / GABON
 const GABON_EXCURSIONS_MIGRATION = [
@@ -195,6 +196,14 @@ const ensureExcursionPracticalDetails = async () => {
         message: 'Votre réservation pour "Randonnée aux Monts de Cristal & Cascades de Tchimbélé" a été confirmée avec succès.'
       }
     });
+
+    // 5. Génération idempotente des billets QR individuels pour toutes les réservations existantes
+    const existingReservations = await prisma.reservation.findMany({
+      select: { id: true, nb_places: true, statut: true, date_paiement: true, created_at: true }
+    });
+    for (const resv of existingReservations) {
+      await ensureBilletsForReservation(resv);
+    }
   } catch (err) {
     console.warn('[BOOTSTRAP] Impossible de vérifier la localisation Gabon / détails pratiques :', err.message);
   }

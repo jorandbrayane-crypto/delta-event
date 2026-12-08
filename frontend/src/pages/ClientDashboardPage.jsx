@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   Calendar, MapPin, AlertTriangle, CheckCircle, XCircle,
-  Star, ArrowRight, RefreshCw, Clock, X, Send, Smartphone, Receipt, FileDown
+  Star, ArrowRight, RefreshCw, Clock, X, Send, Smartphone, Receipt, FileDown, QrCode
 } from 'lucide-react';
 import {
   fetchMyReservations,
@@ -344,6 +344,17 @@ export default function ClientDashboardPage() {
                           {reservation.reference_transaction}
                         </span>
                       )}
+                      {Array.isArray(reservation.billets) && reservation.billets.length > 0 && reservation.statut !== 'annulée' && (
+                        <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md">
+                          <QrCode className="w-3 h-3" />
+                          {reservation.billets.length} billet{reservation.billets.length > 1 ? 's' : ''} QR
+                          {reservation.billets.some((b) => b.statut === 'utilisé') && (
+                            <span className="text-sky-700">
+                              · {reservation.billets.filter((b) => b.statut === 'utilisé').length} scanné(s)
+                            </span>
+                          )}
+                        </span>
+                      )}
                     </div>
 
                     {isConfirmed && deadline && (
@@ -368,22 +379,30 @@ export default function ClientDashboardPage() {
                         className="text-xs font-extrabold text-white bg-emerald-600 hover:bg-emerald-500 px-3 py-2 rounded-xl shadow-xs transition flex items-center gap-1.5 disabled:opacity-60"
                       >
                         <FileDown className="w-3.5 h-3.5" />
-                        {pdfLoadingId === reservation.id ? 'Téléchargement...' : 'Facture PDF'}
+                        {pdfLoadingId === reservation.id ? 'Téléchargement...' : 'Facture & QR PDF'}
                       </button>
                       <Link
                         to={`/confirmation-paiement/${reservation.id}`}
                         className="text-xs font-bold text-emerald-800 hover:text-emerald-900 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-3 py-2 rounded-xl transition flex items-center gap-1.5"
                       >
-                        <Receipt className="w-3.5 h-3.5" /> Voir le reçu
+                        <QrCode className="w-3.5 h-3.5" /> Billets QR &amp; Reçu
                       </Link>
                     </>
                   ) : isConfirmed && !excCancelled ? (
-                    <button
-                      onClick={() => setPaymentTarget(reservation)}
-                      className="text-xs font-extrabold text-white bg-brand-600 hover:bg-brand-500 px-3.5 py-2 rounded-xl shadow-xs transition flex items-center gap-1.5"
-                    >
-                      <Smartphone className="w-3.5 h-3.5" /> Payer (Mobile Money)
-                    </button>
+                    <>
+                      <button
+                        onClick={() => setPaymentTarget(reservation)}
+                        className="text-xs font-extrabold text-white bg-brand-600 hover:bg-brand-500 px-3.5 py-2 rounded-xl shadow-xs transition flex items-center gap-1.5"
+                      >
+                        <Smartphone className="w-3.5 h-3.5" /> Payer (Mobile Money)
+                      </button>
+                      <Link
+                        to={`/confirmation-paiement/${reservation.id}`}
+                        className="text-xs font-bold text-emerald-800 hover:text-emerald-900 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-3 py-2 rounded-xl transition flex items-center gap-1.5"
+                      >
+                        <QrCode className="w-3.5 h-3.5" /> Mes billets QR
+                      </Link>
+                    </>
                   ) : null}
 
                   <Link

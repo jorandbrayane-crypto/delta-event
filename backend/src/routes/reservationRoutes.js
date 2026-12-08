@@ -6,6 +6,11 @@ const { authMiddleware } = require('../middlewares/auth');
 // SF-15: Mes réservations (placé avant /:id)
 router.get('/mes-reservations', authMiddleware, reservationController.getMyReservations);
 
+// SF-31: Billets QR individuels — image PNG publique, vérification & scan check-in organisateur/admin
+router.get('/billets/:code/qr.png', reservationController.getTicketQrImage);
+router.get('/billets/:code/verifier', reservationController.verifyTicketByCode);
+router.post('/billets/scanner', authMiddleware, reservationController.scanTicket);
+
 // Téléchargement automatique de la facture / reçu PDF (SF-30)
 router.get('/:id/facture-pdf', authMiddleware, reservationController.downloadInvoicePdf);
 

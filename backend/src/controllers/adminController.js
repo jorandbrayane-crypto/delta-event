@@ -53,6 +53,9 @@ const getAdminDashboard = async (req, res) => {
             include: {
               utilisateur: {
                 select: { id: true, nom: true, prenom: true, email: true, telephone: true, photo: true }
+              },
+              billets: {
+                orderBy: { numero_place: 'asc' }
               }
             }
           },
@@ -64,6 +67,9 @@ const getAdminDashboard = async (req, res) => {
         include: {
           utilisateur: {
             select: { id: true, nom: true, prenom: true, email: true, telephone: true, photo: true }
+          },
+          billets: {
+            orderBy: { numero_place: 'asc' }
           },
           excursion: {
             include: {
@@ -561,6 +567,10 @@ const cancelExcursion = async (req, res) => {
       prisma.reservation.updateMany({
         where: { excursion_id: id, statut: 'confirmée' },
         data: { statut: 'annulée' }
+      }),
+      prisma.billet.updateMany({
+        where: { reservation: { excursion_id: id } },
+        data: { statut: 'annulé' }
       })
     ]);
 
@@ -705,6 +715,18 @@ const updateReservationStatus = async (req, res) => {
         where: { id },
         data: { statut }
       });
+
+      if (statut === 'annulée') {
+        await tx.billet.updateMany({
+          where: { reservation_id: id },
+          data: { statut: 'annulé' }
+        });
+      } else if (reservation.statut === 'annulée' && statut === 'confirmée') {
+        await tx.billet.updateMany({
+          where: { reservation_id: id, statut: 'annulé' },
+          data: { statut: 'valide' }
+        });
+      }
       return excResult;
     });
 

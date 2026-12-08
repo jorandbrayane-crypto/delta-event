@@ -1,10 +1,12 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { Link } from 'react-router-dom';
 import {
   Shield, Users, Compass, Calendar, DollarSign, Star, MessageSquare,
   RefreshCw, Search, Plus, Edit, Trash2, CheckCircle, XCircle,
   Ban, CheckCheck, Megaphone, X, Upload, Camera, Image, AlertTriangle, MailCheck, Eye, EyeOff,
-  FileDown, Radio
+  FileDown, Radio, QrCode
 } from 'lucide-react';
+import TicketScannerModal from '../components/TicketScannerModal';
 import {
   fetchAdminDashboardApi,
   adminCreateUserApi,
@@ -92,8 +94,9 @@ export default function AdminDashboardPage() {
   const [excFormLoading, setExcFormLoading] = useState(false);
   const fileInputRef = useRef(null);
 
-  // Modale participants
+  // Modale participants & scanner QR
   const [participantsExc, setParticipantsExc] = useState(null);
+  const [scannerOpen, setScannerOpen] = useState(false);
 
   const showNotice = (type, text) => {
     setFeedback({ type, text });
@@ -493,6 +496,12 @@ export default function AdminDashboardPage() {
             title="Actualiser"
           >
             <RefreshCw className="w-4 h-4" />
+          </button>
+          <button
+            onClick={() => setScannerOpen(true)}
+            className="inline-flex items-center gap-1.5 bg-emerald-700 hover:bg-emerald-600 text-white font-bold text-xs px-4 py-2.5 rounded-xl shadow-xs transition"
+          >
+            <QrCode className="w-4 h-4" /> Scanner billet QR
           </button>
           <button
             onClick={() => setUserModalOpen(true)}
@@ -1116,6 +1125,12 @@ export default function AdminDashboardPage() {
                       {r.reference_transaction && (
                         <span className="block text-[10px] font-mono text-slate-400">{r.reference_transaction}</span>
                       )}
+                      {Array.isArray(r.billets) && r.billets.length > 0 && (
+                        <span className="inline-flex items-center gap-1 text-[10px] font-bold text-slate-600 bg-slate-100 px-2 py-0.5 rounded-md">
+                          <QrCode className="w-3 h-3 text-brand-600" />
+                          {r.billets.filter((b) => b.statut === 'utilisé').length}/{r.billets.length} scanné(s)
+                        </span>
+                      )}
                     </td>
 
                     <td className="py-3.5 px-4">
@@ -1132,10 +1147,17 @@ export default function AdminDashboardPage() {
 
                     <td className="py-3.5 px-4 text-right">
                       <div className="flex items-center justify-end gap-1.5">
+                        <Link
+                          to={`/confirmation-paiement/${r.id}`}
+                          title="Voir le reçu et les billets QR"
+                          className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition"
+                        >
+                          <QrCode className="w-3.5 h-3.5" />
+                        </Link>
                         <button
                           onClick={() => handleDownloadInvoice(r.id)}
                           disabled={pdfLoadingId === r.id}
-                          title="Télécharger la facture PDF"
+                          title="Télécharger la facture & billets PDF"
                           className="p-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 transition disabled:opacity-50"
                         >
                           <FileDown className="w-3.5 h-3.5" />
@@ -1559,6 +1581,13 @@ export default function AdminDashboardPage() {
           </div>
         </div>
       )}
+
+      {/* MODALE SCANNER QR CODE ADMINISTRATEUR (SF-31) */}
+      <TicketScannerModal
+        isOpen={scannerOpen}
+        onClose={() => setScannerOpen(false)}
+        onTicketScanned={() => loadDashboard(true)}
+      />
     </div>
   );
 }

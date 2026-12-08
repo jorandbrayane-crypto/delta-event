@@ -112,6 +112,16 @@ export const payReservationApi = (id, data) => {
 export const fetchReservationById = (id) => apiFetch(`/reservations/${id}`);
 export const fetchMyReservations = () => apiFetch('/reservations/mes-reservations');
 
+// SF-31: Vérification et scan QR des billets individuels
+export const verifyTicketApi = (code) =>
+  apiFetch(`/reservations/billets/${encodeURIComponent(code)}/verifier`);
+
+export const scanTicketApi = (code) =>
+  apiFetch('/reservations/billets/scanner', {
+    method: 'POST',
+    body: JSON.stringify({ code })
+  });
+
 export const downloadReservationInvoicePdf = async (id) => {
   const token = getAuthToken();
   const response = await fetch(`${API_BASE}/reservations/${id}/facture-pdf`, {

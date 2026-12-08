@@ -372,10 +372,14 @@ const cancelExcursion = async (req, res) => {
       data: { statut: 'annule' }
     });
 
-    // Passer toutes les réservations confirmées en 'annulée'
+    // Passer toutes les réservations confirmées en 'annulée' et invalider leurs billets QR
     await prisma.reservation.updateMany({
       where: { excursion_id: id, statut: 'confirmée' },
       data: { statut: 'annulée' }
+    });
+    await prisma.billet.updateMany({
+      where: { reservation: { excursion_id: id } },
+      data: { statut: 'annulé' }
     });
 
     // Notifier chaque participant (in-app Socket.io + email Nodemailer)
@@ -557,6 +561,9 @@ const getOrganisateurDashboard = async (req, res) => {
           include: {
             utilisateur: {
               select: { id: true, nom: true, prenom: true, email: true, telephone: true, photo: true }
+            },
+            billets: {
+              orderBy: { numero_place: 'asc' }
             }
           }
         },

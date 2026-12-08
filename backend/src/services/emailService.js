@@ -1,4 +1,5 @@
 const nodemailer = require('nodemailer');
+const { generateTicketQrPngBuffer } = require('./ticketService');
 
 let cachedTestTransporter = null;
 let smtpPortBlocked = false;
@@ -404,7 +405,7 @@ const sendPasswordResetEmail = async ({ to, prenom, nom, token }) => {
 };
 
 /**
- * 3. Email de confirmation de réservation avec récapitulatif complet & facture PDF (SF-13 / SF-18 / SF-30)
+ * 3. Email de confirmation de réservation avec récapitulatif complet, billets QR individuels & facture PDF (SF-13 / SF-18 / SF-30 / SF-31)
  */
 const sendReservationConfirmationEmail = async ({
   to,
@@ -419,15 +420,48 @@ const sendReservationConfirmationEmail = async ({
   referenceTransaction = null,
   datePaiement = null,
   pdfBuffer = null,
-  frontendUrl = null
+  billets = [],
+  frontendUrl = null,
+  apiBaseUrl = null
 }) => {
   const dateStr = new Date(excursion.date_excursion).toLocaleDateString('fr-FR', {
     weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'
   });
   const year = new Date(datePaiement || Date.now()).getFullYear();
   const invoiceNumber = `FAC-${year}-${String(reservationId).padStart(4, '0')}`;
-  const detailUrl = `${getFrontendUrl(frontendUrl)}/confirmation-paiement/${reservationId}`;
+  const resolvedFrontend = getFrontendUrl(frontendUrl);
+  const detailUrl = `${resolvedFrontend}/confirmation-paiement/${reservationId}`;
   const unitPrice = excursion.prix ?? (nbPlaces ? montantTotal / nbPlaces : montantTotal);
+
+  const sortedBillets = Array.isArray(billets)
+    ? [...billets].sort((a, b) => a.numero_place - b.numero_place)
+    : [];
+
+  // En mode webhook/Brevo (production), Gmail charge les images QR depuis notre propre API HTTPS.
+  // En mode SMTP local, on embarque aussi chaque QR PNG en pièce jointe inline (cid:).
+  const useHttpQrImage = Boolean(process.env.MAIL_WEBHOOK_URL || process.env.BREVO_API_KEY);
+  const publicApiBase = (
+    apiBaseUrl ||
+    process.env.RENDER_EXTERNAL_URL ||
+    'https://delta-events-api.onrender.com'
+  ).replace(/\/$/, '');
+
+  const qrInlineAttachments = [];
+  if (!useHttpQrImage && sortedBillets.length > 0) {
+    for (const billet of sortedBillets) {
+      try {
+        const qrBuf = await generateTicketQrPngBuffer(billet.code_unique, resolvedFrontend);
+        qrInlineAttachments.push({
+          filename: `QR_${billet.code_unique}.png`,
+          content: qrBuf,
+          contentType: 'image/png',
+          cid: `qr_ticket_${billet.numero_place}@delta-events`
+        });
+      } catch (qrErr) {
+        console.error('Erreur génération QR inline email:', qrErr.message);
+      }
+    }
+  }
 
   const inclusItems = [];
   if (excursion.inclus_transport) inclusItems.push('Transport');
@@ -451,10 +485,61 @@ const sendReservationConfirmationEmail = async ({
     ? `<tr><td style="padding:6px 0;color:#64748b;width:42%;">Point de rendez-vous</td><td style="padding:6px 0;color:#065f46;font-weight:700;">${excursion.point_rendez_vous}</td></tr>`
     : '';
 
+  // Cartes individuelles QR code (1 par participant)
+  const ticketsHtml = sortedBillets.length > 0
+    ? `
+      <div style="margin:22px 0;">
+        <div style="font-size:11px;font-weight:800;color:#047857;text-transform:uppercase;letter-spacing:0.8px;margin-bottom:10px;">
+          🎫 Vos billets individuels (${sortedBillets.length} QR code${sortedBillets.length > 1 ? 's' : ''} unique${sortedBillets.length > 1 ? 's' : ''})
+        </div>
+        <p style="margin:0 0 12px;font-size:12.5px;color:#475569;line-height:1.5;">
+          Chaque participant dispose de son propre QR code à présenter à l'organisateur au point de rendez-vous (<strong>${excursion.point_rendez_vous || excursion.lieu}</strong>) :
+        </p>
+        ${sortedBillets.map((billet) => {
+          const qrSrc = useHttpQrImage
+            ? `${publicApiBase}/api/reservations/billets/${encodeURIComponent(billet.code_unique)}/qr.png`
+            : `cid:qr_ticket_${billet.numero_place}@delta-events`;
+          const verifyUrl = `${resolvedFrontend}/verifier-billet/${encodeURIComponent(billet.code_unique)}`;
+          return `
+            <table width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #cbd5e1;border-left:5px solid #059669;border-radius:12px;margin-bottom:12px;background-color:#ffffff;">
+              <tr>
+                <td style="padding:14px 16px;vertical-align:middle;">
+                  <div style="display:inline-block;background-color:#ecfdf5;color:#047857;font-size:10px;font-weight:800;padding:3px 9px;border-radius:999px;text-transform:uppercase;letter-spacing:0.6px;margin-bottom:6px;">
+                    Participant ${billet.numero_place} / ${sortedBillets.length}
+                  </div>
+                  <div style="font-size:13px;font-weight:800;color:#0f172a;margin-bottom:4px;">
+                    ${excursion.titre}
+                  </div>
+                  <div style="font-size:11px;color:#64748b;margin-bottom:8px;">
+                    Code billet unique :
+                  </div>
+                  <div style="font-family:'Courier New',Courier,monospace;font-size:14px;font-weight:900;color:#0f172a;background-color:#f1f5f9;padding:6px 10px;border-radius:8px;display:inline-block;letter-spacing:0.5px;">
+                    ${billet.code_unique}
+                  </div>
+                  <div style="margin-top:8px;">
+                    <a href="${verifyUrl}" style="font-size:11px;color:#059669;font-weight:700;text-decoration:none;">
+                      Ouvrir ce billet vérifiable →
+                    </a>
+                  </div>
+                </td>
+                <td width="150" style="padding:12px;text-align:center;vertical-align:middle;border-left:1px dashed #cbd5e1;">
+                  <img src="${qrSrc}" alt="QR Code ${billet.code_unique}" width="132" height="132" style="display:block;margin:0 auto;border-radius:8px;border:1px solid #e2e8f0;" />
+                  <div style="font-size:9px;color:#64748b;font-weight:700;margin-top:4px;text-transform:uppercase;">
+                    À scanner au départ
+                  </div>
+                </td>
+              </tr>
+            </table>
+          `;
+        }).join('')}
+      </div>
+    `
+    : '';
+
   const bodyHtml = `
     <h2 style="margin:0 0 10px;font-size:21px;color:#0f172a;">Réservation confirmée ! 🎉</h2>
     <p style="margin:0 0 18px;font-size:14px;line-height:1.6;color:#475569;">
-      Bonjour <strong>${prenom}${nom ? ' ' + nom : ''}</strong>, merci pour votre confiance ! Voici le récapitulatif complet de votre commande <strong>#${reservationId}</strong> (${invoiceNumber}) :
+      Bonjour <strong>${prenom}${nom ? ' ' + nom : ''}</strong>, merci pour votre confiance ! Voici le récapitulatif complet de votre commande <strong>#${reservationId}</strong> (${invoiceNumber}) ainsi que vos billets QR individuels :
     </p>
     ${paymentBlock}
     <div style="background-color:#f8fafc;border:1px solid #e2e8f0;border-radius:14px;padding:18px;margin-bottom:20px;">
@@ -472,31 +557,39 @@ const sendReservationConfirmationEmail = async ({
         <tr><td style="padding:10px 0 0;color:#0f172a;font-weight:800;font-size:14px;border-top:2px solid #cbd5e1;">Montant total</td><td style="padding:10px 0 0;color:#059669;font-weight:900;font-size:16px;border-top:2px solid #cbd5e1;">${Number(montantTotal).toLocaleString('fr-FR')} FCFA</td></tr>
       </table>
     </div>
+    ${ticketsHtml}
     <p style="margin:0 0 18px;font-size:12.5px;line-height:1.55;color:#64748b;">
-      Votre facture officielle <strong>${invoiceNumber}</strong> est disponible au format PDF téléchargeable directement depuis votre reçu en ligne${pdfBuffer ? ' (et jointe à cet e-mail)' : ''}.
+      Votre facture officielle <strong>${invoiceNumber}</strong> et l'ensemble de vos billets QR sont également téléchargeables au format PDF depuis votre reçu en ligne${pdfBuffer ? ' (et joints en PDF à cet e-mail)' : ''}.
     </p>
     <div style="text-align:center;">
       <a href="${detailUrl}" style="display:inline-block;background-color:#059669;color:#ffffff;text-decoration:none;font-weight:700;font-size:14px;padding:13px 26px;border-radius:12px;">
-        Voir mon reçu &amp; télécharger la facture PDF
+        Voir mes billets QR &amp; télécharger la facture PDF
       </a>
     </div>
   `;
 
-  const attachments = pdfBuffer
-    ? [{
-        filename: `Facture_Delta-Events_${reservationId}.pdf`,
-        content: pdfBuffer,
-        contentType: 'application/pdf'
-      }]
-    : [];
+  const attachments = [
+    ...(pdfBuffer
+      ? [{
+          filename: `Facture_Billets_Delta-Events_${reservationId}.pdf`,
+          content: pdfBuffer,
+          contentType: 'application/pdf'
+        }]
+      : []),
+    ...qrInlineAttachments
+  ];
+
+  const ticketCodesText = sortedBillets.length > 0
+    ? `\n\nVos codes billets individuels (1 par participant) :\n${sortedBillets.map((b) => `- Participant ${b.numero_place}/${sortedBillets.length} : ${b.code_unique}`).join('\n')}`
+    : '';
 
   return dispatchEmail({
     to,
-    subject: `Facture ${invoiceNumber} & Confirmation : ${excursion.titre} ✅`,
-    text: `Bonjour ${prenom},\n\nVotre réservation #${reservationId} (${invoiceNumber}) pour "${excursion.titre}" (${nbPlaces} place(s), ${Number(montantTotal).toLocaleString('fr-FR')} FCFA) le ${dateStr} à ${excursion.heure_debut} est confirmée${modePaiement ? ` et payée via ${modePaiement} (Réf. ${referenceTransaction || ''})` : ''}.\nPoint de rendez-vous : ${excursion.point_rendez_vous || excursion.lieu}\nInclus : ${inclusText}\n\nTéléchargez votre facture PDF et consultez votre reçu ici : ${detailUrl}`,
+    subject: `Vos billets QR & Facture ${invoiceNumber} : ${excursion.titre} 🎫`,
+    text: `Bonjour ${prenom},\n\nVotre réservation #${reservationId} (${invoiceNumber}) pour "${excursion.titre}" (${nbPlaces} place(s), ${Number(montantTotal).toLocaleString('fr-FR')} FCFA) le ${dateStr} à ${excursion.heure_debut} est confirmée${modePaiement ? ` et payée via ${modePaiement} (Réf. ${referenceTransaction || ''})` : ''}.\nPoint de rendez-vous : ${excursion.point_rendez_vous || excursion.lieu}\nInclus : ${inclusText}${ticketCodesText}\n\nAccédez à vos billets QR et téléchargez votre facture PDF ici : ${detailUrl}`,
     html: wrapHtmlTemplate({
-      title: `Confirmation & Facture ${invoiceNumber}`,
-      subtitle: 'Reçu de commande & Confirmation de réservation',
+      title: `Billets QR & Facture ${invoiceNumber}`,
+      subtitle: 'Reçu de commande & Billets électroniques vérifiables',
       bodyHtml
     }),
     attachments,
