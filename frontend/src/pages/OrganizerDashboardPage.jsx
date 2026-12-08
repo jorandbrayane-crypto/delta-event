@@ -970,8 +970,21 @@ export default function OrganizerDashboardPage() {
                     </div>
                     <div className="text-right shrink-0">
                       <span className="font-bold text-slate-900 block">{r.nb_places} place(s)</span>
-                      <span className="text-[10px] text-emerald-600 font-semibold">
+                      <span className="text-[10px] text-emerald-600 font-semibold block">
                         {r.montant_total.toLocaleString('fr-FR')} FCFA · {r.statut}
+                      </span>
+                      <span className={`inline-block mt-0.5 text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                        r.statut_paiement === 'payé'
+                          ? 'bg-emerald-100 text-emerald-800'
+                          : r.statut_paiement === 'remboursé'
+                            ? 'bg-sky-100 text-sky-800'
+                            : 'bg-amber-100 text-amber-800'
+                      }`}>
+                        {r.statut_paiement === 'payé'
+                          ? `Payé${r.mode_paiement ? ` · ${r.mode_paiement}` : ''}`
+                          : r.statut_paiement === 'remboursé'
+                            ? 'Remboursé'
+                            : 'En attente'}
                       </span>
                     </div>
                   </div>

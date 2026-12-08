@@ -15,6 +15,7 @@ import RegisterPage from './pages/RegisterPage';
 import VerifyEmailPage from './pages/VerifyEmailPage';
 import ResetPasswordPage from './pages/ResetPasswordPage';
 import ProfilePage from './pages/ProfilePage';
+import PaymentConfirmationPage from './pages/PaymentConfirmationPage';
 
 // Protected Route Component
 const ProtectedRoute = ({ children, allowedRole = null }) => {
@@ -94,6 +95,14 @@ export default function App() {
                 element={
                   <ProtectedRoute>
                     <ClientDashboardPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/confirmation-paiement/:id"
+                element={
+                  <ProtectedRoute>
+                    <PaymentConfirmationPage />
                   </ProtectedRoute>
                 }
               />

@@ -3,11 +3,17 @@ const router = express.Router();
 const reservationController = require('../controllers/reservationController');
 const { authMiddleware } = require('../middlewares/auth');
 
-// SF-15: Mes réservations
+// SF-15: Mes réservations (placé avant /:id)
 router.get('/mes-reservations', authMiddleware, reservationController.getMyReservations);
 
-// SF-13: Réserver
+// Reçu / détail d'une réservation payée
+router.get('/:id', authMiddleware, reservationController.getReservationById);
+
+// SF-13: Réserver (avec ou sans paiement Mobile Money)
 router.post('/', authMiddleware, reservationController.createReservation);
+
+// Paiement Mobile Money d'une réservation en attente
+router.post('/:id/payer', authMiddleware, reservationController.payExistingReservation);
 
 // SF-14: Annuler
 router.patch('/:id/annuler', authMiddleware, reservationController.cancelReservation);

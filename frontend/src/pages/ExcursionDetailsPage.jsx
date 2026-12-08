@@ -3,10 +3,11 @@ import { useParams, Link, useNavigate } from 'react-router-dom';
 import {
   MapPin, Calendar, Clock, Star, Users, ArrowLeft, ShieldCheck,
   CheckCircle, AlertCircle, MessageSquare, Send, Sparkles, AlertTriangle,
-  Bus, Utensils, Backpack, Navigation, XCircle
+  Bus, Utensils, Backpack, Navigation, XCircle, Smartphone
 } from 'lucide-react';
 import { fetchExcursionById, createReservation, submitReview, resolveAssetUrl } from '../services/api';
 import { useAuth } from '../context/AuthContext';
+import MobileMoneyModal from '../components/MobileMoneyModal';
 
 export default function ExcursionDetailsPage() {
   const { id } = useParams();
@@ -17,8 +18,9 @@ export default function ExcursionDetailsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
-  // Booking state (SF-13)
+  // Booking & Mobile Money state (SF-13)
   const [nbPlaces, setNbPlaces] = useState(1);
+  const [paymentModalOpen, setPaymentModalOpen] = useState(false);
   const [bookingLoading, setBookingLoading] = useState(false);
   const [bookingSuccess, setBookingSuccess] = useState(null);
   const [bookingError, setBookingError] = useState('');
@@ -48,29 +50,33 @@ export default function ExcursionDetailsPage() {
     loadData();
   }, [id]);
 
-  // Handle booking (SF-13)
-  const handleBooking = async (e) => {
+  // Ouvrir la modale Mobile Money avant validation de la réservation (SF-13)
+  const handleBooking = (e) => {
     e.preventDefault();
     if (!isLoggedIn) {
       navigate('/connexion');
       return;
     }
+    setBookingError('');
+    setPaymentModalOpen(true);
+  };
 
-    try {
-      setBookingLoading(true);
-      setBookingError('');
-      const res = await createReservation({
-        excursion_id: parseInt(id, 10),
-        nb_places: parseInt(nbPlaces, 10)
-      });
-      setBookingSuccess(res);
-      // Reload excursion to refresh remaining places
-      await loadData();
-    } catch (err) {
-      setBookingError(err.message || 'Erreur lors de la réservation');
-    } finally {
-      setBookingLoading(false);
-    }
+  // Exécuté par MobileMoneyModal après l'animation USSD Push (4s)
+  const handleMobileMoneyConfirm = async ({ mode_paiement, telephone_paiement }) => {
+    const res = await createReservation({
+      excursion_id: parseInt(id, 10),
+      nb_places: parseInt(nbPlaces, 10),
+      mode_paiement,
+      telephone_paiement
+    });
+    return res;
+  };
+
+  const handleMobileMoneySuccess = (res) => {
+    setPaymentModalOpen(false);
+    navigate(`/confirmation-paiement/${res.reservation_id}`, {
+      state: { reservation: res.reservation }
+    });
   };
 
   // Handle review submit (SF-16)
@@ -607,9 +613,18 @@ export default function ExcursionDetailsPage() {
                   disabled={bookingLoading}
                   className="w-full bg-brand-600 hover:bg-brand-500 text-white font-black py-3 px-4 rounded-2xl shadow-lg shadow-brand-600/20 transition-all text-sm flex items-center justify-center gap-2"
                 >
-                  <ShieldCheck className="w-4 h-4" />
-                  {bookingLoading ? 'Validation en cours...' : isLoggedIn ? `Confirmer la réservation (${totalAmount.toLocaleString('fr-FR')} FCFA)` : 'Se connecter pour réserver'}
+                  <Smartphone className="w-4 h-4" />
+                  {isLoggedIn ? `Payer par Mobile Money (${totalAmount.toLocaleString('fr-FR')} FCFA)` : 'Se connecter pour réserver'}
                 </button>
+
+                <div className="flex items-center justify-center gap-2 pt-0.5">
+                  <span className="text-[10px] font-extrabold bg-red-50 text-red-700 border border-red-200 px-2 py-0.5 rounded-md">
+                    Airtel Money
+                  </span>
+                  <span className="text-[10px] font-extrabold bg-blue-50 text-blue-700 border border-blue-200 px-2 py-0.5 rounded-md">
+                    Moov Money
+                  </span>
+                </div>
 
                 <p className="text-[11px] text-center text-slate-500 leading-relaxed">
                   {excursion.conditions_annulation
@@ -647,6 +662,18 @@ export default function ExcursionDetailsPage() {
         </div>
 
       </div>
+
+      {/* Modale de paiement Mobile Money (Airtel Money / Moov Money) */}
+      <MobileMoneyModal
+        isOpen={paymentModalOpen}
+        onClose={() => setPaymentModalOpen(false)}
+        amount={totalAmount}
+        excursionTitle={excursion.titre}
+        nbPlaces={nbPlaces}
+        defaultPhone={user?.telephone || ''}
+        onConfirmPayment={handleMobileMoneyConfirm}
+        onPaymentSuccess={handleMobileMoneySuccess}
+      />
 
     </div>
   );

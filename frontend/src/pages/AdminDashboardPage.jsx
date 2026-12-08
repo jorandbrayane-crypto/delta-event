@@ -1030,11 +1030,27 @@ export default function AdminDashboardPage() {
                       </span>
                     </td>
 
-                    <td className="py-3.5 px-4">
+                    <td className="py-3.5 px-4 space-y-1">
                       <span className="font-bold text-slate-900 block">{r.nb_places} place(s)</span>
-                      <span className="text-[11px] font-bold text-emerald-700">
+                      <span className="text-[11px] font-bold text-emerald-700 block">
                         {r.montant_total.toLocaleString('fr-FR')} FCFA
                       </span>
+                      <span className={`inline-block text-[10px] font-extrabold px-2 py-0.5 rounded-full ${
+                        r.statut_paiement === 'payé'
+                          ? 'bg-emerald-100 text-emerald-800'
+                          : r.statut_paiement === 'remboursé'
+                            ? 'bg-sky-100 text-sky-800'
+                            : 'bg-amber-100 text-amber-800'
+                      }`}>
+                        {r.statut_paiement === 'payé'
+                          ? `Payé${r.mode_paiement ? ` · ${r.mode_paiement}` : ''}`
+                          : r.statut_paiement === 'remboursé'
+                            ? 'Remboursé'
+                            : 'En attente'}
+                      </span>
+                      {r.reference_transaction && (
+                        <span className="block text-[10px] font-mono text-slate-400">{r.reference_transaction}</span>
+                      )}
                     </td>
 
                     <td className="py-3.5 px-4">

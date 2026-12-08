@@ -1,0 +1,218 @@
+import React, { useState, useEffect } from 'react';
+import { useParams, useLocation, Link } from 'react-router-dom';
+import {
+  CheckCircle2, Calendar, MapPin, Navigation, Clock, Users,
+  Smartphone, Printer, ArrowRight, ShieldCheck, AlertCircle, Receipt
+} from 'lucide-react';
+import { fetchReservationById } from '../services/api';
+import { DeltaLogoMark } from '../components/DeltaLogo';
+
+export default function PaymentConfirmationPage() {
+  const { id } = useParams();
+  const location = useLocation();
+  const [reservation, setReservation] = useState(location.state?.reservation || null);
+  const [loading, setLoading] = useState(!location.state?.reservation);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    const load = async () => {
+      try {
+        setLoading(true);
+        const data = await fetchReservationById(id);
+        setReservation(data);
+      } catch (err) {
+        if (!reservation) {
+          setError(err.message || 'Impossible de charger le reçu de paiement.');
+        }
+      } finally {
+        setLoading(false);
+      }
+    };
+    load();
+  }, [id]);
+
+  if (loading && !reservation) {
+    return (
+      <div className="py-32 text-center">
+        <div className="w-10 h-10 border-4 border-brand-500 border-t-transparent rounded-full animate-spin mx-auto mb-3" />
+        <p className="text-xs text-slate-500">Chargement de votre reçu de paiement...</p>
+      </div>
+    );
+  }
+
+  if (error || !reservation) {
+    return (
+      <div className="max-w-xl mx-auto px-4 py-16 text-center">
+        <div className="bg-red-50 border border-red-200 rounded-3xl p-8 space-y-4">
+          <AlertCircle className="w-12 h-12 text-red-500 mx-auto" />
+          <h1 className="text-lg font-extrabold text-red-800">Reçu introuvable</h1>
+          <p className="text-xs text-red-600">{error || 'Cette réservation est introuvable.'}</p>
+          <Link
+            to="/mes-reservations"
+            className="inline-flex items-center gap-2 bg-slate-900 text-white text-xs font-bold px-5 py-2.5 rounded-xl"
+          >
+            Voir mes réservations <ArrowRight className="w-4 h-4" />
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  const exc = reservation.excursion || {};
+  const isPaid = reservation.statut_paiement === 'payé';
+  const isAirtel = (reservation.mode_paiement || '').toLowerCase().includes('airtel');
+
+  return (
+    <div className="max-w-2xl mx-auto px-4 py-10 space-y-6">
+      {/* Carte Reçu Officiel */}
+      <div className="bg-white rounded-3xl border border-slate-200/90 shadow-xl overflow-hidden">
+        {/* En-tête succès */}
+        <div className="bg-gradient-to-br from-emerald-600 to-brand-700 text-white p-7 sm:p-8 text-center space-y-3">
+          <div className="flex items-center justify-center gap-2 mb-1">
+            <DeltaLogoMark className="w-8 h-8" />
+            <span className="font-extrabold tracking-tight text-sm opacity-95">Delta-Events</span>
+          </div>
+          <div className="w-16 h-16 rounded-full bg-white/15 backdrop-blur-xs flex items-center justify-center mx-auto">
+            <CheckCircle2 className="w-10 h-10 text-white" />
+          </div>
+          <h1 className="text-2xl sm:text-3xl font-black tracking-tight">
+            {isPaid ? 'Paiement confirmé !' : 'Réservation enregistrée'}
+          </h1>
+          <p className="text-xs sm:text-sm text-emerald-50 max-w-md mx-auto">
+            Votre réservation <strong>#{reservation.id}</strong> est confirmée. Conservez ce reçu électronique pour le jour du départ.
+          </p>
+          <div className="pt-1">
+            <span className="inline-flex items-center gap-1.5 bg-white text-emerald-800 text-xs font-black px-4 py-1.5 rounded-full shadow-xs">
+              <ShieldCheck className="w-4 h-4 text-emerald-600" />
+              Statut : {isPaid ? 'Payé' : reservation.statut_paiement || 'En attente'}
+            </span>
+          </div>
+        </div>
+
+        {/* Détails de la transaction Mobile Money */}
+        <div className="p-6 sm:p-8 space-y-6">
+          <div className="bg-slate-50 rounded-2xl border border-slate-200/80 p-5 space-y-3">
+            <div className="flex items-center justify-between border-b border-slate-200 pb-3">
+              <span className="text-xs font-extrabold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+                <Receipt className="w-4 h-4 text-brand-600" /> Détails du paiement
+              </span>
+              {reservation.mode_paiement && (
+                <span className={`text-[11px] font-black text-white px-2.5 py-0.5 rounded-full ${
+                  isAirtel ? 'bg-red-600' : 'bg-blue-600'
+                }`}>
+                  {reservation.mode_paiement}
+                </span>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              <div>
+                <span className="text-slate-400 block">Référence de transaction</span>
+                <span className="font-mono font-extrabold text-slate-900">
+                  {reservation.reference_transaction || `RES-${reservation.id}`}
+                </span>
+              </div>
+              <div>
+                <span className="text-slate-400 block">Numéro Mobile Money</span>
+                <span className="font-mono font-bold text-slate-800 flex items-center gap-1">
+                  <Smartphone className="w-3.5 h-3.5 text-slate-400" />
+                  {reservation.telephone_paiement || '—'}
+                </span>
+              </div>
+              <div>
+                <span className="text-slate-400 block">Date du règlement</span>
+                <span className="font-semibold text-slate-800">
+                  {new Date(reservation.date_paiement || reservation.created_at).toLocaleString('fr-FR', {
+                    day: 'numeric',
+                    month: 'long',
+                    year: 'numeric',
+                    hour: '2-digit',
+                    minute: '2-digit'
+                  })}
+                </span>
+              </div>
+              <div>
+                <span className="text-slate-400 block">Montant réglé</span>
+                <span className="text-base font-black text-emerald-700">
+                  {Number(reservation.montant_total || 0).toLocaleString('fr-FR')} FCFA
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {/* Récapitulatif de l'excursion */}
+          <div className="space-y-3">
+            <h2 className="text-xs font-extrabold uppercase tracking-wider text-slate-400">
+              Excursion réservée
+            </h2>
+            <div className="border border-slate-200 rounded-2xl p-5 space-y-3">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <h3 className="text-base sm:text-lg font-extrabold text-slate-900">{exc.titre}</h3>
+                <span className="inline-flex items-center gap-1 bg-brand-50 text-brand-700 text-xs font-bold px-3 py-1 rounded-full">
+                  <Users className="w-3.5 h-3.5" /> {reservation.nb_places} place{reservation.nb_places > 1 ? 's' : ''}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs text-slate-600">
+                <div className="flex items-center gap-2">
+                  <Calendar className="w-4 h-4 text-brand-600 shrink-0" />
+                  <span>
+                    {exc.date_excursion
+                      ? new Date(exc.date_excursion).toLocaleDateString('fr-FR', {
+                          weekday: 'long',
+                          day: 'numeric',
+                          month: 'long',
+                          year: 'numeric'
+                        })
+                      : '—'}
+                  </span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Clock className="w-4 h-4 text-brand-600 shrink-0" />
+                  <span>Départ à <strong>{exc.heure_debut || '08:00'}</strong></span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <MapPin className="w-4 h-4 text-brand-600 shrink-0" />
+                  <span>{exc.lieu || '—'}</span>
+                </div>
+                {exc.organisateur?.nom_structure && (
+                  <div className="flex items-center gap-2">
+                    <ShieldCheck className="w-4 h-4 text-brand-600 shrink-0" />
+                    <span>Organisé par <strong>{exc.organisateur.nom_structure}</strong></span>
+                  </div>
+                )}
+              </div>
+
+              {exc.point_rendez_vous && (
+                <div className="mt-2 p-3 rounded-xl bg-brand-50/70 border border-brand-200/70 flex items-start gap-2 text-xs text-slate-800">
+                  <Navigation className="w-4 h-4 text-brand-600 shrink-0 mt-0.5" />
+                  <span><strong>Point de rendez-vous :</strong> {exc.point_rendez_vous}</span>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Actions (masquées à l'impression) */}
+          <div className="flex flex-col sm:flex-row items-center gap-3 pt-2 print:hidden">
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs px-4 py-3 rounded-xl transition"
+            >
+              <Printer className="w-4 h-4" />
+              Imprimer le reçu
+            </button>
+
+            <Link
+              to="/mes-reservations"
+              className="w-full sm:flex-1 inline-flex items-center justify-center gap-2 bg-brand-600 hover:bg-brand-500 text-white font-bold text-xs sm:text-sm px-5 py-3 rounded-xl shadow-md transition"
+            >
+              <span>Voir mes réservations</span>
+              <ArrowRight className="w-4 h-4" />
+            </Link>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

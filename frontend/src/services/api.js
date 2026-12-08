@@ -102,6 +102,14 @@ export const createReservation = (data) => {
   });
 };
 
+export const payReservationApi = (id, data) => {
+  return apiFetch(`/reservations/${id}/payer`, {
+    method: 'POST',
+    body: JSON.stringify(data)
+  });
+};
+
+export const fetchReservationById = (id) => apiFetch(`/reservations/${id}`);
 export const fetchMyReservations = () => apiFetch('/reservations/mes-reservations');
 export const cancelReservation = (id) => {
   return apiFetch(`/reservations/${id}/annuler`, {

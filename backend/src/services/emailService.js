@@ -377,27 +377,45 @@ const sendPasswordResetEmail = async ({ to, prenom, nom, token }) => {
 /**
  * 3. Email de confirmation de réservation (SF-13 / SF-18)
  */
-const sendReservationConfirmationEmail = async ({ to, prenom, excursion, nbPlaces, montantTotal, reservationId }) => {
+const sendReservationConfirmationEmail = async ({
+  to,
+  prenom,
+  excursion,
+  nbPlaces,
+  montantTotal,
+  reservationId,
+  modePaiement = null,
+  referenceTransaction = null
+}) => {
   const dateStr = new Date(excursion.date_excursion).toLocaleDateString('fr-FR', {
     weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'
   });
-  const detailUrl = `${getFrontendUrl()}/mes-reservations`;
+  const detailUrl = `${getFrontendUrl()}/confirmation-paiement/${reservationId}`;
+
+  const paymentRow = modePaiement
+    ? `<div><strong>Paiement :</strong> <span style="color:#059669;font-weight:700;">Payé via ${modePaiement}</span>${referenceTransaction ? ` (Réf. ${referenceTransaction})` : ''}</div>`
+    : '';
+  const rdvRow = excursion.point_rendez_vous
+    ? `<div><strong>Point de rendez-vous :</strong> ${excursion.point_rendez_vous}</div>`
+    : '';
 
   const bodyHtml = `
     <h2 style="margin:0 0 12px;font-size:20px;color:#0f172a;">Réservation confirmée ! 🎉</h2>
     <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#475569;">
-      Bonjour <strong>${prenom}</strong>, votre réservation <strong>#${reservationId}</strong> est confirmée.
+      Bonjour <strong>${prenom}</strong>, votre réservation <strong>#${reservationId}</strong> est confirmée${modePaiement ? ' et payée' : ''}.
     </p>
     <div style="background-color:#f8fafc;border:1px solid #e2e8f0;border-radius:14px;padding:18px;margin-bottom:20px;font-size:13px;line-height:1.7;">
       <div><strong>Excursion :</strong> ${excursion.titre}</div>
       <div><strong>Lieu :</strong> ${excursion.lieu}</div>
+      ${rdvRow}
       <div><strong>Date &amp; Heure :</strong> ${dateStr} à ${excursion.heure_debut}</div>
       <div><strong>Places réservées :</strong> ${nbPlaces}</div>
       <div><strong>Montant total :</strong> <span style="color:#059669;font-weight:700;">${Number(montantTotal).toLocaleString('fr-FR')} FCFA</span></div>
+      ${paymentRow}
     </div>
     <div style="text-align:center;">
       <a href="${detailUrl}" style="display:inline-block;background-color:#059669;color:#ffffff;text-decoration:none;font-weight:700;font-size:14px;padding:12px 24px;border-radius:12px;">
-        Voir mes réservations
+        Voir mon reçu de réservation
       </a>
     </div>
   `;

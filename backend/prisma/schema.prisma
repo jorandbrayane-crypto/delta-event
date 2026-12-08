@@ -83,13 +83,18 @@ model Excursion {
 }
 
 model Reservation {
-  id             Int         @id @default(autoincrement())
-  utilisateur_id  Int
-  excursion_id   Int
-  nb_places      Int
-  montant_total  Float
-  statut         String      @default("confirmée") @db.VarChar(20) // "confirmée", "annulée", "terminée"
-  created_at     DateTime    @default(now())
+  id                    Int         @id @default(autoincrement())
+  utilisateur_id        Int
+  excursion_id          Int
+  nb_places             Int
+  montant_total         Float
+  statut                String      @default("confirmée") @db.VarChar(20) // "confirmée", "annulée", "terminée"
+  statut_paiement       String      @default("en_attente") @db.VarChar(20) // "en_attente", "payé", "échoué", "remboursé"
+  mode_paiement         String?     @db.VarChar(40) // "Airtel Money", "Moov Money"
+  telephone_paiement    String?     @db.VarChar(30)
+  reference_transaction String?     @db.VarChar(60)
+  date_paiement         DateTime?
+  created_at            DateTime    @default(now())
 
   utilisateur    Utilisateur @relation(fields: [utilisateur_id], references: [id], onDelete: Cascade)
   excursion      Excursion   @relation(fields: [excursion_id], references: [id], onDelete: Cascade)
