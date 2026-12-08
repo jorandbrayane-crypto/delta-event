@@ -4,9 +4,13 @@ import { QRCodeSVG } from 'qrcode.react';
 import {
   CheckCircle2, Calendar, MapPin, Navigation, Clock, Users,
   Smartphone, Printer, ArrowRight, ShieldCheck, AlertCircle, Receipt,
-  FileDown, MailCheck, QrCode, Copy, Check, ExternalLink
+  FileDown, MailCheck, QrCode, Copy, Check, ExternalLink, RefreshCw
 } from 'lucide-react';
-import { fetchReservationById, downloadReservationInvoicePdf } from '../services/api';
+import {
+  fetchReservationById,
+  downloadReservationInvoicePdf,
+  resendReservationEmailApi
+} from '../services/api';
 import { DeltaLogoMark } from '../components/DeltaLogo';
 
 export default function PaymentConfirmationPage() {
@@ -18,6 +22,27 @@ export default function PaymentConfirmationPage() {
   const [pdfLoading, setPdfLoading] = useState(false);
   const [pdfError, setPdfError] = useState('');
   const [copiedCode, setCopiedCode] = useState('');
+  const [emailLoading, setEmailLoading] = useState(false);
+  const [emailFeedback, setEmailFeedback] = useState(null);
+
+  const handleResendEmail = async () => {
+    try {
+      setEmailLoading(true);
+      setEmailFeedback(null);
+      const res = await resendReservationEmailApi(reservation.id);
+      setEmailFeedback({
+        type: res.emailSent ? 'success' : 'error',
+        text: res.message
+      });
+    } catch (err) {
+      setEmailFeedback({
+        type: 'error',
+        text: err.message || "Impossible de renvoyer l'e-mail pour le moment."
+      });
+    } finally {
+      setEmailLoading(false);
+    }
+  };
 
   const handleCopyCode = async (code) => {
     try {
@@ -320,15 +345,39 @@ export default function PaymentConfirmationPage() {
             </div>
           )}
 
-          {/* Notification e-mail + Facture PDF disponible */}
-          <div className="flex items-start gap-3 p-3.5 rounded-2xl bg-emerald-50/80 border border-emerald-200/80 text-xs text-emerald-900 print:hidden">
-            <MailCheck className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-            <div>
-              <p className="font-bold">E-mail de confirmation &amp; billets QR envoyés</p>
-              <p className="text-[11px] text-emerald-800/90 mt-0.5">
-                Votre récapitulatif (facture n° <strong>FAC-{new Date(reservation.date_paiement || reservation.created_at).getFullYear()}-{String(reservation.id).padStart(4, '0')}</strong>) et vos <strong>{reservation.nb_places} QR code(s) individuel(s)</strong> ont été envoyés par e-mail et inclus dans la facture PDF ci-dessous.
-              </p>
+          {/* Notification e-mail + bouton Renvoyer */}
+          <div className="p-3.5 rounded-2xl bg-emerald-50/80 border border-emerald-200/80 text-xs text-emerald-900 space-y-2.5 print:hidden">
+            <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+              <div className="flex items-start gap-2.5">
+                <MailCheck className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                <div>
+                  <p className="font-bold">
+                    Billets QR &amp; récapitulatif envoyés{reservation.utilisateur?.email ? ` à ${reservation.utilisateur.email}` : ''}
+                  </p>
+                  <p className="text-[11px] text-emerald-800/90 mt-0.5">
+                    Facture n° <strong>FAC-{new Date(reservation.date_paiement || reservation.created_at).getFullYear()}-{String(reservation.id).padStart(4, '0')}</strong> et <strong>{reservation.nb_places} QR code(s) individuel(s)</strong>. Non reçu ? Vérifiez vos Spams/Promotions ou cliquez sur Renvoyer.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={handleResendEmail}
+                disabled={emailLoading}
+                className="shrink-0 inline-flex items-center justify-center gap-1.5 bg-white hover:bg-emerald-100 text-emerald-800 border border-emerald-300 font-bold text-[11px] px-3 py-2 rounded-xl transition disabled:opacity-60"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${emailLoading ? 'animate-spin' : ''}`} />
+                {emailLoading ? 'Envoi...' : 'Renvoyer par e-mail'}
+              </button>
             </div>
+            {emailFeedback && (
+              <div className={`p-2.5 rounded-xl text-[11px] font-semibold ${
+                emailFeedback.type === 'success'
+                  ? 'bg-emerald-100 text-emerald-900 border border-emerald-300'
+                  : 'bg-amber-50 text-amber-900 border border-amber-200'
+              }`}>
+                {emailFeedback.text}
+              </div>
+            )}
           </div>
 
           {pdfError && (

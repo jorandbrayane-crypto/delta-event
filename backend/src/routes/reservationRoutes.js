@@ -14,6 +14,9 @@ router.post('/billets/scanner', authMiddleware, reservationController.scanTicket
 // Téléchargement automatique de la facture / reçu PDF (SF-30)
 router.get('/:id/facture-pdf', authMiddleware, reservationController.downloadInvoicePdf);
 
+// Renvoi de l'e-mail récapitulatif avec billets QR individuels (SF-30 / SF-31)
+router.post('/:id/renvoyer-email', authMiddleware, reservationController.resendReservationEmail);
+
 // Reçu / détail d'une réservation payée
 router.get('/:id', authMiddleware, reservationController.getReservationById);
 

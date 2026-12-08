@@ -27,44 +27,55 @@ const parseSender = () => {
 
 /**
  * Envoi via Google Apps Script Web App (HTTPS port 443 — 100 % gratuit, sans SMS, utilise directement Gmail)
+ * Inclut timeout 20s (cold start Google Apps Script) + 1 tentative automatique de relance.
  */
 const sendViaMailWebhook = async ({ to, subject, text, html }) => {
   const webhookUrl = process.env.MAIL_WEBHOOK_URL;
   if (!webhookUrl) return null;
 
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 12000);
+  const attemptSend = async () => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 20000);
+
+    try {
+      const response = await fetch(webhookUrl, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        redirect: 'follow',
+        body: JSON.stringify({
+          secret: process.env.MAIL_WEBHOOK_SECRET || '',
+          to,
+          subject,
+          text,
+          html
+        }),
+        signal: controller.signal
+      });
+
+      const rawText = await response.text().catch(() => '');
+      let parsed = {};
+      try {
+        parsed = JSON.parse(rawText);
+      } catch {
+        parsed = {};
+      }
+
+      if (!response.ok || parsed.ok === false) {
+        throw new Error(`MailWebhook HTTP ${response.status}: ${parsed.error || rawText.slice(0, 200)}`);
+      }
+
+      return parsed;
+    } finally {
+      clearTimeout(timer);
+    }
+  };
 
   try {
-    const response = await fetch(webhookUrl, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      redirect: 'follow',
-      body: JSON.stringify({
-        secret: process.env.MAIL_WEBHOOK_SECRET || '',
-        to,
-        subject,
-        text,
-        html
-      }),
-      signal: controller.signal
-    });
-
-    const rawText = await response.text().catch(() => '');
-    let parsed = {};
-    try {
-      parsed = JSON.parse(rawText);
-    } catch {
-      parsed = {};
-    }
-
-    if (!response.ok || parsed.ok === false) {
-      throw new Error(`MailWebhook HTTP ${response.status}: ${parsed.error || rawText.slice(0, 200)}`);
-    }
-
-    return parsed;
-  } finally {
-    clearTimeout(timer);
+    return await attemptSend();
+  } catch (firstErr) {
+    // 1 relance automatique après 1,2s (utile si cold start Google Apps Script)
+    await new Promise((r) => setTimeout(r, 1200));
+    return await attemptSend();
   }
 };
 
@@ -221,6 +232,8 @@ const wrapHtmlTemplate = ({ title, subtitle, bodyHtml, headerGradient = 'linear-
 `;
 
 const dispatchEmail = async ({ to, subject, text, html, attachments = [], logTag = 'EMAIL', fallbackUrl = null }) => {
+  let lastUpstreamError = null;
+
   // 1. Priorité 1 : Webhook HTTPS Google Apps Script (utilise directement delta0events@gmail.com sur port 443)
   if (process.env.MAIL_WEBHOOK_URL) {
     try {
@@ -228,6 +241,7 @@ const dispatchEmail = async ({ to, subject, text, html, attachments = [], logTag
       console.log(`[${logTag}] Envoyé à ${to} (mode: webhook-gmail)`);
       return { sent: true, mode: 'webhook', previewUrl: null, fallbackUrl };
     } catch (webhookErr) {
+      lastUpstreamError = webhookErr.message;
       console.error(`[${logTag}] Échec MailWebhook vers ${to} :`, webhookErr.message);
     }
   }
@@ -239,6 +253,7 @@ const dispatchEmail = async ({ to, subject, text, html, attachments = [], logTag
       console.log(`[${logTag}] Envoyé à ${to} (mode: brevo-http)`);
       return { sent: true, mode: 'brevo', previewUrl: null, fallbackUrl };
     } catch (brevoErr) {
+      lastUpstreamError = brevoErr.message;
       console.error(`[${logTag}] Échec API Brevo vers ${to} :`, brevoErr.message);
     }
   }
@@ -246,7 +261,13 @@ const dispatchEmail = async ({ to, subject, text, html, attachments = [], logTag
   // Si les ports SMTP sortants sont déjà détectés comme bloqués par l'hébergeur (ex: Render Free)
   if (smtpPortBlocked) {
     if (fallbackUrl) console.log(`[${logTag}] SMTP bloqué, lien direct : ${fallbackUrl}`);
-    return { sent: false, mode: 'fallback', error: 'SMTP port blocked on host', previewUrl: null, fallbackUrl };
+    return {
+      sent: false,
+      mode: 'fallback',
+      error: lastUpstreamError || 'SMTP port blocked on host',
+      previewUrl: null,
+      fallbackUrl
+    };
   }
 
   const mailPayload = {
@@ -283,7 +304,7 @@ const dispatchEmail = async ({ to, subject, text, html, attachments = [], logTag
       smtpPortBlocked = true;
       console.warn(`[${logTag}] Ports SMTP bloqués sur Render Free — bascule instantanée en mode secours.`);
       if (fallbackUrl) console.log(`[${logTag}] Lien de secours : ${fallbackUrl}`);
-      return { sent: false, mode: 'fallback', error: error.message, previewUrl: null, fallbackUrl };
+      return { sent: false, mode: 'fallback', error: lastUpstreamError || error.message, previewUrl: null, fallbackUrl };
     }
 
     // Sinon (ex: erreur identifiants SMTP en local), bascule sur Ethereal avec timeout court
@@ -302,7 +323,7 @@ const dispatchEmail = async ({ to, subject, text, html, attachments = [], logTag
       };
     } catch (etherealErr) {
       if (fallbackUrl) console.log(`[${logTag}] Lien de secours : ${fallbackUrl}`);
-      return { sent: false, mode: 'fallback', error: error.message, previewUrl: null, fallbackUrl };
+      return { sent: false, mode: 'fallback', error: lastUpstreamError || error.message, previewUrl: null, fallbackUrl };
     }
   }
 };

@@ -241,17 +241,21 @@ const createReservation = async (req, res) => {
       type: 'confirmation'
     });
 
+    let emailResult = { sent: false, mode: 'none' };
     if (req.user.email) {
       const originUrl = req.headers.origin || null;
       const apiBaseUrl = resolveApiBaseFromReq(req);
-      (async () => {
+      try {
         let pdfBuffer = null;
-        try {
-          pdfBuffer = await generateInvoicePdfBuffer(resultat.reservation, originUrl);
-        } catch (pdfErr) {
-          console.error('Erreur génération PDF email:', pdfErr.message);
+        // Générer la pièce jointe PDF uniquement pour SMTP / Brevo (le webhook Gmail envoie le lien direct)
+        if (!process.env.MAIL_WEBHOOK_URL) {
+          try {
+            pdfBuffer = await generateInvoicePdfBuffer(resultat.reservation, originUrl);
+          } catch (pdfErr) {
+            console.error('Erreur génération PDF email:', pdfErr.message);
+          }
         }
-        await sendReservationConfirmationEmail({
+        emailResult = await sendReservationConfirmationEmail({
           to: req.user.email,
           prenom: req.user.prenom,
           nom: req.user.nom,
@@ -268,7 +272,10 @@ const createReservation = async (req, res) => {
           frontendUrl: originUrl,
           apiBaseUrl
         });
-      })().catch((err) => console.error('Erreur envoi email réservation:', err.message));
+      } catch (err) {
+        console.error('Erreur envoi email réservation:', err.message);
+        emailResult = { sent: false, mode: 'error', error: err.message };
+      }
     }
 
     if (resultat.excursion.organisateur && resultat.excursion.organisateur.utilisateur_id) {
@@ -290,6 +297,10 @@ const createReservation = async (req, res) => {
       montant_total: resultat.montantTotal,
       nb_places_restantes: resultat.updatedExcursion.nb_places_restantes,
       billets: resultat.billets,
+      emailSent: Boolean(emailResult?.sent),
+      emailMode: emailResult?.mode || 'none',
+      emailTo: req.user.email || null,
+      emailError: emailResult?.error || null,
       reservation: resultat.reservation,
       excursion: resultat.reservation.excursion
     });
@@ -399,18 +410,21 @@ const payExistingReservation = async (req, res) => {
       type: 'confirmation'
     });
 
+    let emailResult = { sent: false, mode: 'none' };
     const targetEmail = updated.utilisateur?.email || req.user.email;
     if (targetEmail) {
       const originUrl = req.headers.origin || null;
       const apiBaseUrl = resolveApiBaseFromReq(req);
-      (async () => {
+      try {
         let pdfBuffer = null;
-        try {
-          pdfBuffer = await generateInvoicePdfBuffer(updated, originUrl);
-        } catch (pdfErr) {
-          console.error('Erreur génération PDF email paiement:', pdfErr.message);
+        if (!process.env.MAIL_WEBHOOK_URL) {
+          try {
+            pdfBuffer = await generateInvoicePdfBuffer(updated, originUrl);
+          } catch (pdfErr) {
+            console.error('Erreur génération PDF email paiement:', pdfErr.message);
+          }
         }
-        await sendReservationConfirmationEmail({
+        emailResult = await sendReservationConfirmationEmail({
           to: targetEmail,
           prenom: updated.utilisateur?.prenom || req.user.prenom,
           nom: updated.utilisateur?.nom || req.user.nom,
@@ -427,7 +441,10 @@ const payExistingReservation = async (req, res) => {
           frontendUrl: originUrl,
           apiBaseUrl
         });
-      })().catch((err) => console.error('Erreur envoi email paiement:', err.message));
+      } catch (err) {
+        console.error('Erreur envoi email paiement:', err.message);
+        emailResult = { sent: false, mode: 'error', error: err.message };
+      }
     }
 
     if (reservation.excursion.organisateur?.utilisateur_id) {
@@ -447,11 +464,105 @@ const payExistingReservation = async (req, res) => {
       reference_transaction: updated.reference_transaction,
       date_paiement: updated.date_paiement,
       billets,
+      emailSent: Boolean(emailResult?.sent),
+      emailMode: emailResult?.mode || 'none',
+      emailTo: targetEmail || null,
+      emailError: emailResult?.error || null,
       reservation: updated
     });
   } catch (error) {
     console.error('Erreur payExistingReservation:', error);
     return res.status(500).json({ erreur: 'Erreur lors du traitement du paiement.' });
+  }
+};
+
+// Renvoi explicite de l'e-mail de confirmation avec billets QR individuels (SF-30 / SF-31)
+const resendReservationEmail = async (req, res) => {
+  try {
+    const id = parseInt(req.params.id, 10);
+    if (isNaN(id)) {
+      return res.status(400).json({ erreur: 'Identifiant de réservation invalide.' });
+    }
+
+    const reservation = await prisma.reservation.findUnique({
+      where: { id },
+      include: {
+        utilisateur: {
+          select: { id: true, nom: true, prenom: true, email: true, telephone: true }
+        },
+        billets: {
+          orderBy: { numero_place: 'asc' }
+        },
+        excursion: {
+          include: {
+            organisateur: {
+              select: { id: true, nom_structure: true, note_moyenne: true }
+            }
+          }
+        }
+      }
+    });
+
+    if (!reservation) {
+      return res.status(404).json({ erreur: 'Réservation introuvable.' });
+    }
+
+    const isOwner = reservation.utilisateur_id === req.user.id;
+    const isAdmin = req.user.role === 'admin';
+    if (!isOwner && !isAdmin) {
+      return res.status(403).json({ erreur: 'Accès non autorisé.' });
+    }
+
+    const targetEmail = reservation.utilisateur?.email;
+    if (!targetEmail) {
+      return res.status(400).json({ erreur: "Aucune adresse e-mail associée à ce compte." });
+    }
+
+    const billets = await ensureBilletsForReservation(reservation);
+    reservation.billets = billets;
+
+    const originUrl = req.headers.origin || null;
+    const apiBaseUrl = resolveApiBaseFromReq(req);
+
+    let pdfBuffer = null;
+    if (!process.env.MAIL_WEBHOOK_URL) {
+      try {
+        pdfBuffer = await generateInvoicePdfBuffer(reservation, originUrl);
+      } catch (pdfErr) {
+        console.error('Erreur génération PDF renvoi email:', pdfErr.message);
+      }
+    }
+
+    const mailResult = await sendReservationConfirmationEmail({
+      to: targetEmail,
+      prenom: reservation.utilisateur.prenom,
+      nom: reservation.utilisateur.nom,
+      excursion: reservation.excursion,
+      nbPlaces: reservation.nb_places,
+      montantTotal: reservation.montant_total,
+      reservationId: reservation.id,
+      modePaiement: reservation.mode_paiement || null,
+      telephonePaiement: reservation.telephone_paiement || null,
+      referenceTransaction: reservation.reference_transaction || null,
+      datePaiement: reservation.date_paiement || reservation.created_at,
+      pdfBuffer,
+      billets,
+      frontendUrl: originUrl,
+      apiBaseUrl
+    });
+
+    return res.status(200).json({
+      message: mailResult.sent
+        ? `Billets QR et reçu renvoyés à ${targetEmail} (pensez à vérifier vos Spams / Promotions).`
+        : `Envoi e-mail temporairement indisponible (${mailResult.error || 'service mail'}). Téléchargez directement votre facture & billets PDF ci-dessous.`,
+      emailSent: Boolean(mailResult.sent),
+      emailMode: mailResult.mode,
+      emailTo: targetEmail,
+      emailError: mailResult.error || null
+    });
+  } catch (error) {
+    console.error('Erreur resendReservationEmail:', error);
+    return res.status(500).json({ erreur: "Erreur lors du renvoi de l'e-mail." });
   }
 };
 
@@ -1029,6 +1140,7 @@ const scanTicket = async (req, res) => {
 module.exports = {
   createReservation,
   payExistingReservation,
+  resendReservationEmail,
   downloadInvoicePdf,
   getReservationById,
   cancelReservation,
