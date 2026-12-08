@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   Plus, Edit, Trash2, Users, DollarSign, Calendar,
   AlertTriangle, CheckCircle, X, Sparkles, RefreshCw,
@@ -98,8 +99,17 @@ export default function OrganizerDashboardPage() {
   const [editModalOpen, setEditModalOpen] = useState(false);
   const [participantsModalOpen, setParticipantsModalOpen] = useState(false);
   const [selectedExcursion, setSelectedExcursion] = useState(null);
+  const [searchParams, setSearchParams] = useSearchParams();
   const [scannerOpen, setScannerOpen] = useState(false);
   const [quickScanLoading, setQuickScanLoading] = useState('');
+
+  useEffect(() => {
+    if (searchParams.get('scan') === '1') {
+      setScannerOpen(true);
+      searchParams.delete('scan');
+      setSearchParams(searchParams, { replace: true });
+    }
+  }, [searchParams]);
 
   const handleQuickCheckIn = async (codeUnique) => {
     try {

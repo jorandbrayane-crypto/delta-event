@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { LogOut, Calendar, LayoutDashboard, Shield, Menu, X, User } from 'lucide-react';
+import { LogOut, Calendar, LayoutDashboard, Shield, Menu, X, User, QrCode } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { resolveAssetUrl } from '../services/api';
 import NotificationBell from './NotificationBell';
@@ -53,12 +53,33 @@ export default function Navbar() {
                 Administration
               </Link>
             )}
+
+            {(isAdmin || isOrganizer) && (
+              <Link
+                to={isAdmin ? '/admin?scan=1' : '/organisateur?scan=1'}
+                className="px-3 py-2 rounded-lg text-white bg-emerald-600 hover:bg-emerald-500 transition-colors flex items-center gap-1.5 font-bold whitespace-nowrap shadow-xs"
+              >
+                <QrCode className="w-4 h-4" />
+                Scanner QR
+              </Link>
+            )}
           </nav>
 
           {/* Right Action / Auth Buttons */}
           <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
             {isLoggedIn ? (
               <div className="flex items-center gap-1.5 sm:gap-3">
+                {(isAdmin || isOrganizer) && (
+                  <Link
+                    to={isAdmin ? '/admin?scan=1' : '/organisateur?scan=1'}
+                    onClick={() => setMenuOpen(false)}
+                    title="Scanner un billet QR"
+                    aria-label="Scanner un billet QR"
+                    className="md:hidden p-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white shadow-xs transition shrink-0"
+                  >
+                    <QrCode className="w-4 h-4" />
+                  </Link>
+                )}
                 <NotificationBell />
 
                 <div className="h-6 w-px bg-slate-200 hidden sm:block"></div>
@@ -166,6 +187,17 @@ export default function Navbar() {
             >
               <Shield className="w-4 h-4 text-brand-600" />
               Administration
+            </Link>
+          )}
+
+          {(isAdmin || isOrganizer) && (
+            <Link
+              to={isAdmin ? '/admin?scan=1' : '/organisateur?scan=1'}
+              onClick={() => setMenuOpen(false)}
+              className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-sm font-extrabold text-white bg-emerald-600 hover:bg-emerald-500 transition shadow-xs"
+            >
+              <QrCode className="w-4 h-4" />
+              Scanner un billet (QR)
             </Link>
           )}
 

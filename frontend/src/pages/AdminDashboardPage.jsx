@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   Shield, Users, Compass, Calendar, DollarSign, Star, MessageSquare,
   RefreshCw, Search, Plus, Edit, Trash2, CheckCircle, XCircle,
@@ -23,7 +23,8 @@ import {
   adminDeleteReservationApi,
   adminDeleteAvisApi,
   adminBroadcastNotificationApi,
-  downloadReservationInvoicePdf
+  downloadReservationInvoicePdf,
+  scanTicketApi
 } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 
@@ -95,8 +96,36 @@ export default function AdminDashboardPage() {
   const fileInputRef = useRef(null);
 
   // Modale participants & scanner QR
+  const [searchParams, setSearchParams] = useSearchParams();
   const [participantsExc, setParticipantsExc] = useState(null);
   const [scannerOpen, setScannerOpen] = useState(false);
+  const [quickScanLoading, setQuickScanLoading] = useState('');
+
+  useEffect(() => {
+    if (searchParams.get('scan') === '1') {
+      setScannerOpen(true);
+      searchParams.delete('scan');
+      setSearchParams(searchParams, { replace: true });
+    }
+  }, [searchParams]);
+
+  const handleQuickCheckIn = async (codeUnique) => {
+    try {
+      setQuickScanLoading(codeUnique);
+      const res = await scanTicketApi(codeUnique);
+      showNotice('success', res.message || 'Embarquement validé !');
+      const fresh = await fetchAdminDashboardApi();
+      setData(fresh);
+      if (participantsExc) {
+        const updatedExc = fresh.excursions?.find((e) => e.id === participantsExc.id);
+        if (updatedExc) setParticipantsExc(updatedExc);
+      }
+    } catch (err) {
+      showNotice('error', err.message || 'Impossible de valider ce billet.');
+    } finally {
+      setQuickScanLoading('');
+    }
+  };
 
   const showNotice = (type, text) => {
     setFeedback({ type, text });
@@ -499,9 +528,9 @@ export default function AdminDashboardPage() {
           </button>
           <button
             onClick={() => setScannerOpen(true)}
-            className="inline-flex items-center gap-1.5 bg-emerald-700 hover:bg-emerald-600 text-white font-bold text-xs px-4 py-2.5 rounded-xl shadow-xs transition"
+            className="inline-flex items-center gap-2 bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs px-4 py-2.5 rounded-xl shadow-md ring-2 ring-emerald-200 transition"
           >
-            <QrCode className="w-4 h-4" /> Scanner billet QR
+            <QrCode className="w-4 h-4" /> Scanner un billet QR
           </button>
           <button
             onClick={() => setUserModalOpen(true)}
@@ -1057,23 +1086,32 @@ export default function AdminDashboardPage() {
          ═══════════════════════════════════════════════════════════════════════ */}
       {activeTab === 'reservations' && (
         <section className="bg-white rounded-3xl border border-slate-200/80 shadow-xs overflow-hidden">
-          <div className="p-6 border-b border-slate-100 flex flex-wrap gap-2 text-xs">
-            {[
-              { key: 'tous', label: `Toutes (${stats.totalReservations})` },
-              { key: 'confirmée', label: `Confirmées (${stats.confirmedReservationsCount})` },
-              { key: 'terminée', label: `Terminées (${stats.completedReservationsCount})` },
-              { key: 'annulée', label: `Annulées (${stats.cancelledReservationsCount})` }
-            ].map((f) => (
-              <button
-                key={f.key}
-                onClick={() => setResStatusFilter(f.key)}
-                className={`px-3 py-1.5 rounded-lg font-bold transition ${
-                  resStatusFilter === f.key ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                }`}
-              >
-                {f.label}
-              </button>
-            ))}
+          <div className="p-6 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3 text-xs">
+            <div className="flex flex-wrap gap-2">
+              {[
+                { key: 'tous', label: `Toutes (${stats.totalReservations})` },
+                { key: 'confirmée', label: `Confirmées (${stats.confirmedReservationsCount})` },
+                { key: 'terminée', label: `Terminées (${stats.completedReservationsCount})` },
+                { key: 'annulée', label: `Annulées (${stats.cancelledReservationsCount})` }
+              ].map((f) => (
+                <button
+                  key={f.key}
+                  onClick={() => setResStatusFilter(f.key)}
+                  className={`px-3 py-1.5 rounded-lg font-bold transition ${
+                    resStatusFilter === f.key ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                  }`}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={() => setScannerOpen(true)}
+              className="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold px-3.5 py-2 rounded-xl shadow-xs transition"
+            >
+              <QrCode className="w-4 h-4" /> Scanner un billet (QR)
+            </button>
           </div>
 
           <div className="overflow-x-auto">
@@ -1552,28 +1590,76 @@ export default function AdminDashboardPage() {
               </button>
             </div>
 
-            <div className="max-h-72 overflow-y-auto divide-y divide-slate-100 text-xs">
+            <div className="max-h-80 overflow-y-auto divide-y divide-slate-100 text-xs">
               {participantsExc.reservations?.length === 0 ? (
                 <div className="py-8 text-center text-slate-400">Aucun participant pour le moment.</div>
               ) : (
                 participantsExc.reservations?.map((r) => (
-                  <div key={r.id} className="py-3 flex items-center justify-between gap-3">
-                    <div>
-                      <span className="font-bold text-slate-800 block">{r.utilisateur?.prenom} {r.utilisateur?.nom}</span>
-                      <span className="text-[11px] text-slate-400">{r.utilisateur?.email}</span>
+                  <div key={r.id} className="py-3 space-y-2">
+                    <div className="flex items-center justify-between gap-3">
+                      <div>
+                        <span className="font-bold text-slate-800 block">{r.utilisateur?.prenom} {r.utilisateur?.nom}</span>
+                        <span className="text-[11px] text-slate-400">{r.utilisateur?.email}</span>
+                      </div>
+                      <div className="text-right">
+                        <span className="font-bold text-slate-900 block">{r.nb_places} place(s)</span>
+                        <span className="text-[10px] text-emerald-600 font-semibold">
+                          {r.montant_total.toLocaleString('fr-FR')} FCFA · {r.statut}
+                        </span>
+                      </div>
                     </div>
-                    <div className="text-right">
-                      <span className="font-bold text-slate-900 block">{r.nb_places} place(s)</span>
-                      <span className="text-[10px] text-emerald-600 font-semibold">
-                        {r.montant_total.toLocaleString('fr-FR')} FCFA · {r.statut}
-                      </span>
-                    </div>
+
+                    {Array.isArray(r.billets) && r.billets.length > 0 && (
+                      <div className="space-y-1.5 pl-2">
+                        {r.billets.map((b) => (
+                          <div
+                            key={b.id}
+                            className="flex flex-wrap items-center justify-between gap-2 bg-slate-50 border border-slate-200/80 rounded-xl px-2.5 py-1.5"
+                          >
+                            <div className="flex items-center gap-2 min-w-0">
+                              <QrCode className="w-3.5 h-3.5 text-brand-600 shrink-0" />
+                              <span className="text-[10px] font-extrabold text-slate-500">P{b.numero_place}</span>
+                              <code className="font-mono text-[11px] font-bold text-slate-800 truncate">{b.code_unique}</code>
+                            </div>
+                            {b.statut === 'utilisé' ? (
+                              <span className="text-[10px] font-extrabold text-sky-800 bg-sky-100 px-2 py-0.5 rounded-full">
+                                Présent{b.date_scan ? ` · ${new Date(b.date_scan).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}` : ''}
+                              </span>
+                            ) : b.statut === 'annulé' || r.statut === 'annulée' ? (
+                              <span className="text-[10px] font-bold text-red-700 bg-red-100 px-2 py-0.5 rounded-full">
+                                Annulé
+                              </span>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => handleQuickCheckIn(b.code_unique)}
+                                disabled={quickScanLoading === b.code_unique}
+                                className="text-[10px] font-extrabold text-white bg-emerald-600 hover:bg-emerald-500 px-2.5 py-1 rounded-lg transition disabled:opacity-60"
+                              >
+                                {quickScanLoading === b.code_unique ? '...' : 'Valider présence'}
+                              </button>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 ))
               )}
             </div>
 
-            <div className="flex justify-end pt-2 border-t border-slate-100">
+            <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => {
+                  setParticipantsExc(null);
+                  setScannerOpen(true);
+                }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold rounded-xl"
+              >
+                <QrCode className="w-3.5 h-3.5" />
+                Ouvrir le scanner caméra
+              </button>
               <button onClick={() => setParticipantsExc(null)} className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl">
                 Fermer
               </button>
