@@ -106,22 +106,34 @@ export default function HomePage() {
         <img
           src="/banner-pointe-hd.jpg"
           alt="Plage de Pointe-Denis face à Libreville au Gabon — sable blanc, cœur emblématique, ponton et océan azur"
-          className="absolute inset-0 w-full h-full object-cover object-[center_42%] scale-[1.01]"
+          className="absolute inset-0 w-full h-full object-cover object-[center_55%] scale-[1.01]"
         />
 
-        {/* Dégradés éditoriaux pour sublimer la photo tout en garantissant un contraste parfait */}
-        <div className="absolute inset-0 bg-gradient-to-r from-slate-950/88 via-slate-950/60 to-slate-950/20" />
-        <div className="absolute inset-0 bg-gradient-to-t from-slate-950/88 via-slate-950/20 to-slate-950/35" />
+        {/* Voile directionnel doux : protège la lisibilité à gauche tout en laissant Pointe-Denis lumineux à droite */}
+        <div
+          className="absolute inset-0"
+          style={{
+            background:
+              'linear-gradient(95deg, rgba(2,6,23,0.72) 0%, rgba(2,6,23,0.45) 45%, rgba(2,6,23,0.12) 78%, rgba(2,6,23,0.06) 100%)'
+          }}
+        />
+        <div
+          className="absolute inset-0"
+          style={{
+            background:
+              'linear-gradient(180deg, rgba(2,6,23,0.28) 0%, rgba(2,6,23,0.08) 45%, rgba(2,6,23,0.68) 100%)'
+          }}
+        />
 
-        <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-14 pb-16 sm:pt-20 sm:pb-20 space-y-8">
-          {/* Bloc éditorial (aligné à gauche sur écran large pour dégager les randonneurs et la cascade à droite) */}
-          <div className="max-w-2xl space-y-5">
-            <div className="inline-flex items-center gap-2 bg-white/10 backdrop-blur-md px-3 sm:px-4 py-1.5 rounded-full text-[11px] sm:text-xs font-semibold text-emerald-200 border border-white/20 shadow-lg max-w-full">
+        <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-10 pb-14 sm:pt-14 sm:pb-16 space-y-7">
+          {/* Carte éditoriale verre fumé — contraste parfait sur le sable blanc tout en dégageant la plage et le ponton à droite */}
+          <div className="max-w-2xl bg-slate-950/60 backdrop-blur-md border border-white/15 rounded-3xl p-6 sm:p-8 shadow-2xl space-y-5">
+            <div className="inline-flex items-center gap-2 bg-slate-950/55 backdrop-blur-md px-3 sm:px-4 py-1.5 rounded-full text-[11px] sm:text-xs font-semibold text-emerald-200 border border-emerald-300/30 shadow-md max-w-full">
               <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
               <span className="truncate">Delta-Events • Libreville, GABON • Plein Air</span>
             </div>
 
-            <h1 className="text-3xl sm:text-5xl lg:text-6xl font-black tracking-tight text-white leading-[1.08] drop-shadow-sm">
+            <h1 className="text-3xl sm:text-5xl lg:text-[3.4rem] font-black tracking-tight text-white leading-[1.08] drop-shadow-md">
               Explorez le Gabon d’exception,{' '}
               <span className="bg-gradient-to-r from-emerald-300 via-teal-200 to-amber-300 bg-clip-text text-transparent">
                 vivez l’aventure
@@ -129,22 +141,22 @@ export default function HomePage() {
               .
             </h1>
 
-            <p className="text-sm sm:text-base text-slate-200/95 leading-relaxed max-w-xl">
+            <p className="text-sm sm:text-base text-slate-100 leading-relaxed max-w-xl font-medium">
               Découvrez et réservez en quelques secondes des randonnées aux Monts de Cristal, des visites culturelles à Libreville et des escapades à Pointe-Denis ou Akanda avec des guides certifiés.
             </p>
 
             {/* Points de confiance */}
-            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs font-semibold text-slate-200/90 pt-1">
-              <span className="inline-flex items-center gap-1.5">
-                <ShieldCheck className="w-4 h-4 text-emerald-400" />
+            <div className="flex flex-wrap items-center gap-2.5 text-xs font-semibold text-white pt-1">
+              <span className="inline-flex items-center gap-1.5 bg-white/10 border border-white/15 px-3 py-1.5 rounded-full">
+                <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
                 Organisateurs vérifiés
               </span>
-              <span className="inline-flex items-center gap-1.5">
-                <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+              <span className="inline-flex items-center gap-1.5 bg-white/10 border border-white/15 px-3 py-1.5 rounded-full">
+                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
                 Places en temps réel
               </span>
-              <span className="inline-flex items-center gap-1.5">
-                <Star className="w-4 h-4 text-amber-400 fill-amber-400" />
+              <span className="inline-flex items-center gap-1.5 bg-white/10 border border-white/15 px-3 py-1.5 rounded-full">
+                <Star className="w-4 h-4 text-amber-400 fill-amber-400 shrink-0" />
                 Avis authentiques
               </span>
             </div>
