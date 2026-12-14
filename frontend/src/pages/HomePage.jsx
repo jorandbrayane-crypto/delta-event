@@ -104,14 +104,14 @@ export default function HomePage() {
       <section className="relative overflow-hidden bg-slate-950 text-white shadow-2xl">
         {/* Photographie plein cadre haute résolution */}
         <img
-          src="/hero-banner.jpg"
-          alt="Randonneurs surplombant des montagnes tropicales et une cascade au lever du soleil"
+          src="/banner.jpg"
+          alt="Vue aérienne de Pointe-Denis au Gabon — plages de sable blanc, océan et nature tropicale"
           className="absolute inset-0 w-full h-full object-cover object-center scale-[1.01]"
         />
 
         {/* Dégradés éditoriaux pour sublimer la photo tout en garantissant un contraste parfait */}
-        <div className="absolute inset-0 bg-gradient-to-r from-slate-950/90 via-slate-950/60 to-slate-950/25" />
-        <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/20 to-slate-950/40" />
+        <div className="absolute inset-0 bg-gradient-to-r from-slate-950/90 via-slate-950/65 to-slate-950/30" />
+        <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/25 to-slate-950/45" />
 
         <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-14 pb-16 sm:pt-20 sm:pb-20 space-y-8">
           {/* Bloc éditorial (aligné à gauche sur écran large pour dégager les randonneurs et la cascade à droite) */}

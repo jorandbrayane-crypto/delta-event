@@ -59,19 +59,23 @@ const registerUtilisateur = async (req, res) => {
       nom: user.nom,
       token: verificationToken,
       code: verificationCode,
-      role: 'utilisateur'
+      role: 'utilisateur',
+      frontendUrl: req.headers.origin || null
     });
 
+    const emailActuallySent = Boolean(mailResult.sent);
     return res.status(201).json({
-      message: 'Compte créé avec succès. Vérifiez votre email pour activer votre compte.',
+      message: emailActuallySent
+        ? 'Compte créé avec succès. Vérifiez votre email pour activer votre compte.'
+        : 'Compte créé avec succès. L’envoi d’email est temporairement indisponible : utilisez le code ou le bouton ci-dessous pour activer votre compte immédiatement.',
       userId: user.id,
       requiresVerification: true,
-      emailSent: mailResult.sent,
+      emailSent: emailActuallySent,
       emailMode: mailResult.mode,
-      ...(!['smtp', 'brevo', 'webhook'].includes(mailResult.mode) ? {
+      ...(!emailActuallySent || !['smtp', 'brevo', 'webhook'].includes(mailResult.mode) ? {
         previewUrl: mailResult.previewUrl,
         verificationUrl: mailResult.verificationUrl,
-        verificationCode: mailResult.mode === 'fallback' ? verificationCode : undefined
+        verificationCode: !emailActuallySent || mailResult.mode === 'fallback' ? verificationCode : undefined
       } : {})
     });
   } catch (error) {
@@ -140,20 +144,24 @@ const registerOrganisateur = async (req, res) => {
       nom: result.user.nom,
       token: verificationToken,
       code: verificationCode,
-      role: 'organisateur'
+      role: 'organisateur',
+      frontendUrl: req.headers.origin || null
     });
 
+    const emailActuallySent = Boolean(mailResult.sent);
     return res.status(201).json({
-      message: 'Compte organisateur créé avec succès. Vérifiez votre email pour l’activer.',
+      message: emailActuallySent
+        ? 'Compte organisateur créé avec succès. Vérifiez votre email pour l’activer.'
+        : 'Compte organisateur créé avec succès. L’envoi d’email est temporairement indisponible : utilisez le code ou le bouton ci-dessous pour activer votre compte immédiatement.',
       organisateurId: result.organisateur.id,
       userId: result.user.id,
       requiresVerification: true,
-      emailSent: mailResult.sent,
+      emailSent: emailActuallySent,
       emailMode: mailResult.mode,
-      ...(!['smtp', 'brevo', 'webhook'].includes(mailResult.mode) ? {
+      ...(!emailActuallySent || !['smtp', 'brevo', 'webhook'].includes(mailResult.mode) ? {
         previewUrl: mailResult.previewUrl,
         verificationUrl: mailResult.verificationUrl,
-        verificationCode: mailResult.mode === 'fallback' ? verificationCode : undefined
+        verificationCode: !emailActuallySent || mailResult.mode === 'fallback' ? verificationCode : undefined
       } : {})
     });
   } catch (error) {
@@ -222,7 +230,7 @@ const verifyEmailCode = async (req, res) => {
     }
 
     const normalizedEmail = email.trim().toLowerCase();
-    const cleanedCode = String(code).replace(/\s+/g, '');
+    const cleanedCode = String(code).replace(/\D+/g, '');
 
     const user = await prisma.utilisateur.findUnique({ where: { email: normalizedEmail } });
     if (!user) {
@@ -292,7 +300,22 @@ const resendVerificationEmail = async (req, res) => {
       return res.status(400).json({ erreur: 'Cette adresse email est déjà confirmée. Vous pouvez vous connecter.' });
     }
 
-    const { token: verificationToken, code: verificationCode, expires: verificationExpires } = generateVerificationToken();
+    // Conserve le code/jeton existant s'il est encore valide (évite d'invalider un 1er e-mail déjà reçu)
+    const now = Date.now();
+    const hasValidExisting =
+      Boolean(user.verification_code && user.verification_token) &&
+      user.verification_token_expires &&
+      new Date(user.verification_token_expires).getTime() > now + 10 * 60 * 1000;
+
+    let verificationToken = user.verification_token;
+    let verificationCode = user.verification_code;
+    const verificationExpires = new Date(now + 24 * 60 * 60 * 1000);
+
+    if (!hasValidExisting) {
+      const fresh = generateVerificationToken();
+      verificationToken = fresh.token;
+      verificationCode = fresh.code;
+    }
 
     await prisma.utilisateur.update({
       where: { id: user.id },
@@ -309,17 +332,22 @@ const resendVerificationEmail = async (req, res) => {
       nom: user.nom,
       token: verificationToken,
       code: verificationCode,
-      role: user.role
+      role: user.role,
+      frontendUrl: req.headers.origin || null
     });
 
+    const emailActuallySent = Boolean(mailResult.sent);
     return res.status(200).json({
-      message: 'Un nouvel email de confirmation vient d’être envoyé.',
-      emailSent: mailResult.sent,
+      message: emailActuallySent
+        ? 'Un email de confirmation contenant votre code à 6 chiffres vient d’être envoyé (pensez à vérifier vos Spams / Promotions).'
+        : 'L’envoi d’email est temporairement indisponible. Utilisez le code de validation directe ci-dessous pour activer votre compte immédiatement.',
+      emailSent: emailActuallySent,
       emailMode: mailResult.mode,
-      ...(!['smtp', 'brevo', 'webhook'].includes(mailResult.mode) ? {
+      emailError: mailResult.error || null,
+      ...(!emailActuallySent || !['smtp', 'brevo', 'webhook'].includes(mailResult.mode) ? {
         previewUrl: mailResult.previewUrl,
         verificationUrl: mailResult.verificationUrl,
-        verificationCode: mailResult.mode === 'fallback' ? verificationCode : undefined
+        verificationCode: !emailActuallySent || mailResult.mode === 'fallback' ? verificationCode : undefined
       } : {})
     });
   } catch (error) {
@@ -429,7 +457,8 @@ const resetPassword = async (req, res) => {
       to: user.email,
       prenom: user.prenom,
       nom: user.nom,
-      token: resetToken
+      token: resetToken,
+      frontendUrl: req.headers.origin || null
     });
 
     return res.status(200).json({

@@ -166,6 +166,12 @@ export default function LoginPage() {
                   maxLength={8}
                   value={verifyCode}
                   onChange={(e) => setVerifyCode(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      handleVerifyCode();
+                    }
+                  }}
                   placeholder="Code à 6 chiffres"
                   className="w-full pl-8 pr-2 py-2 text-xs font-mono font-bold tracking-widest rounded-xl border border-amber-300 bg-white focus:ring-2 focus:ring-brand-500"
                 />

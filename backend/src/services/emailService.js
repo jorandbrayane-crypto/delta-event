@@ -331,8 +331,8 @@ const dispatchEmail = async ({ to, subject, text, html, attachments = [], logTag
 /**
  * 1. Email de confirmation d'inscription (SF-01 / SF-02)
  */
-const sendVerificationEmail = async ({ to, prenom, nom, token, code, role = 'utilisateur' }) => {
-  const verificationUrl = `${getFrontendUrl()}/verifier-email/${token}`;
+const sendVerificationEmail = async ({ to, prenom, nom, token, code, role = 'utilisateur', frontendUrl = null }) => {
+  const verificationUrl = `${getFrontendUrl(frontendUrl)}/verifier-email/${token}`;
   const roleLabel = role === 'organisateur' ? 'Organisateur Partenaire' : 'Client';
 
   const codeBlock = code
@@ -386,8 +386,8 @@ const sendVerificationEmail = async ({ to, prenom, nom, token, code, role = 'uti
 /**
  * 2. Email de réinitialisation du mot de passe (SF-04)
  */
-const sendPasswordResetEmail = async ({ to, prenom, nom, token }) => {
-  const resetUrl = `${getFrontendUrl()}/reinitialiser-mot-de-passe/${token}`;
+const sendPasswordResetEmail = async ({ to, prenom, nom, token, frontendUrl = null }) => {
+  const resetUrl = `${getFrontendUrl(frontendUrl)}/reinitialiser-mot-de-passe/${token}`;
 
   const bodyHtml = `
     <h2 style="margin:0 0 12px;font-size:20px;color:#0f172a;">Réinitialisation de votre mot de passe</h2>

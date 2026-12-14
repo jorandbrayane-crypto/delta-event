@@ -68,7 +68,8 @@ export default function VerifyEmailPage() {
         type: 'success',
         text: res.message,
         previewUrl: res.previewUrl,
-        verificationUrl: res.verificationUrl
+        verificationUrl: res.verificationUrl,
+        fallbackCode: res.verificationCode || null
       });
     } catch (err) {
       setResendFeedback({
@@ -171,12 +172,17 @@ export default function VerifyEmailPage() {
                       Ouvrir l’aperçu de l’email <ExternalLink className="w-3 h-3" />
                     </a>
                   )}
+                  {resendFeedback.fallbackCode && (
+                    <p className="text-xs text-emerald-900">
+                      Code : <strong className="font-mono tracking-widest">{resendFeedback.fallbackCode}</strong>
+                    </p>
+                  )}
                   {!resendFeedback.previewUrl && resendFeedback.verificationUrl && (
                     <a
                       href={resendFeedback.verificationUrl}
                       className="inline-flex items-center gap-1 underline font-bold text-emerald-700"
                     >
-                      Confirmer directement (mode démo) <ArrowRight className="w-3 h-3" />
+                      Confirmer mon compte maintenant <ArrowRight className="w-3 h-3" />
                     </a>
                   )}
                 </div>
