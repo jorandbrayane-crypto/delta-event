@@ -19,12 +19,13 @@ export default function Footer() {
 
           {/* Col 2: Navigation */}
           <div>
-            <h4 className="text-xs font-bold uppercase tracking-wider text-white mb-3">Activités</h4>
+            <h4 className="text-xs font-bold uppercase tracking-wider text-white mb-3">Découvrir</h4>
             <ul className="space-y-2 text-xs">
               <li><Link to="/?type=randonnee" className="hover:text-brand-400 transition">Randonnées & Treks</Link></li>
               <li><Link to="/?type=visite" className="hover:text-brand-400 transition">Visites Culturelles & Patrimoine</Link></li>
               <li><Link to="/?type=picnic" className="hover:text-brand-400 transition">Pique-niques champêtres</Link></li>
-              <li><Link to="/organisateur" className="hover:text-brand-400 transition">Espace Pro Guides</Link></li>
+              <li><Link to="/a-propos" className="hover:text-brand-400 transition">À propos de nous</Link></li>
+              <li><Link to="/contact" className="hover:text-brand-400 transition">Contactez-nous</Link></li>
             </ul>
           </div>
 
@@ -44,7 +45,10 @@ export default function Footer() {
           <div>
             <h4 className="text-xs font-bold uppercase tracking-wider text-white mb-3">Contact</h4>
             <p className="text-xs text-slate-400 mb-3">
-              Une question sur une sortie ou un partenariat organisateur ? Contactez notre équipe.
+              Une question sur une sortie ou un partenariat organisateur ?{' '}
+              <Link to="/contact" className="text-brand-400 hover:underline font-semibold">
+                Écrivez-nous ici
+              </Link>.
             </p>
             <div className="text-xs text-slate-400 space-y-1.5">
               <div className="flex items-center gap-1.5">

@@ -1,6 +1,9 @@
-import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { LogOut, Calendar, LayoutDashboard, Shield, Menu, X, User, QrCode } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { Link, useNavigate, useLocation } from 'react-router-dom';
+import {
+  LogOut, Calendar, LayoutDashboard, Shield, Menu, X, User,
+  QrCode, Compass, Info, Mail, LogIn, UserPlus
+} from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { resolveAssetUrl } from '../services/api';
 import NotificationBell from './NotificationBell';
@@ -10,6 +13,22 @@ export default function Navbar() {
   const { user, isLoggedIn, isAdmin, isOrganizer, isClient, logout } = useAuth();
   const [menuOpen, setMenuOpen] = useState(false);
   const navigate = useNavigate();
+  const location = useLocation();
+
+  // Ferme automatiquement le menu lors d'un changement de page
+  useEffect(() => {
+    setMenuOpen(false);
+  }, [location.pathname, location.search]);
+
+  // Ferme le menu avec la touche Échap
+  useEffect(() => {
+    if (!menuOpen) return;
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') setMenuOpen(false);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [menuOpen]);
 
   const handleLogout = () => {
     setMenuOpen(false);
@@ -17,227 +36,193 @@ export default function Navbar() {
     navigate('/');
   };
 
+  const isActive = (path) => location.pathname === path;
+
+  const navLinkClass = (path) =>
+    `flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition ${
+      isActive(path)
+        ? 'bg-brand-50 text-brand-700 font-bold'
+        : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900'
+    }`;
+
   return (
     <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-200/80 shadow-xs">
       <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between gap-2 h-16">
-
           {/* Logo & Brand */}
           <Link to="/" onClick={() => setMenuOpen(false)} className="focus:outline-none shrink-0">
             <DeltaLogo size="md" />
           </Link>
 
-          {/* Center Navigation Links (Desktop) */}
-          <nav className="hidden md:flex items-center gap-1 text-sm font-medium text-slate-600">
-            <Link to="/" className="px-3 py-2 rounded-lg hover:text-slate-900 hover:bg-slate-100 transition-colors whitespace-nowrap">
-              Explorer
-            </Link>
+          {/* Droite : Cloche temps réel (si connecté) + Bouton Menu 3 barres (≡) desktop & mobile */}
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+            {isLoggedIn && <NotificationBell />}
 
-            {isClient && (
-              <Link to="/mes-reservations" className="px-3 py-2 rounded-lg hover:text-slate-900 hover:bg-slate-100 transition-colors flex items-center gap-1.5 whitespace-nowrap">
-                <Calendar className="w-4 h-4 text-brand-600" />
-                Mes Réservations
-              </Link>
-            )}
-
-            {isOrganizer && (
-              <Link to="/organisateur" className="px-3 py-2 rounded-lg hover:text-slate-900 hover:bg-slate-100 transition-colors flex items-center gap-1.5 whitespace-nowrap">
-                <LayoutDashboard className="w-4 h-4 text-brand-600" />
-                Espace Organisateur
-              </Link>
-            )}
-
-            {isAdmin && (
-              <Link to="/admin" className="px-3 py-2 rounded-lg text-slate-900 bg-slate-100 hover:bg-brand-50 hover:text-brand-700 transition-colors flex items-center gap-1.5 font-semibold whitespace-nowrap">
-                <Shield className="w-4 h-4 text-brand-600" />
-                Administration
-              </Link>
-            )}
-
-            {(isAdmin || isOrganizer) && (
-              <Link
-                to={isAdmin ? '/admin?scan=1' : '/organisateur?scan=1'}
-                className="px-3 py-2 rounded-lg text-white bg-emerald-600 hover:bg-emerald-500 transition-colors flex items-center gap-1.5 font-bold whitespace-nowrap shadow-xs"
-              >
-                <QrCode className="w-4 h-4" />
-                Scanner QR
-              </Link>
-            )}
-          </nav>
-
-          {/* Right Action / Auth Buttons */}
-          <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
-            {isLoggedIn ? (
-              <div className="flex items-center gap-1.5 sm:gap-3">
-                {(isAdmin || isOrganizer) && (
-                  <Link
-                    to={isAdmin ? '/admin?scan=1' : '/organisateur?scan=1'}
-                    onClick={() => setMenuOpen(false)}
-                    title="Scanner un billet QR"
-                    aria-label="Scanner un billet QR"
-                    className="md:hidden p-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white shadow-xs transition shrink-0"
-                  >
-                    <QrCode className="w-4 h-4" />
-                  </Link>
-                )}
-                <NotificationBell />
-
-                <div className="h-6 w-px bg-slate-200 hidden sm:block"></div>
-
-                <div className="flex items-center gap-1.5 sm:gap-2">
-                  <Link
-                    to="/profil"
-                    onClick={() => setMenuOpen(false)}
-                    className="flex items-center gap-2 p-0.5 sm:p-1 sm:pl-1.5 sm:pr-3 rounded-full hover:bg-slate-100 border border-slate-200 transition"
-                    title="Mon profil"
-                  >
-                    <div className="w-8 h-8 sm:w-7 sm:h-7 rounded-full bg-brand-100 text-brand-700 flex items-center justify-center font-bold text-xs overflow-hidden shrink-0">
-                      {user.photo ? (
-                        <img src={resolveAssetUrl(user.photo)} alt={user.prenom} className="w-full h-full object-cover" />
-                      ) : (
-                        user.prenom?.[0] || 'U'
-                      )}
-                    </div>
-                    <span className="text-xs font-semibold text-slate-700 hidden sm:inline max-w-[110px] truncate">
-                      {user.prenom}
-                    </span>
-                    <span className="text-[10px] bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded font-medium hidden lg:inline">
-                      {isAdmin ? 'Admin' : isOrganizer ? 'Organisateur' : 'Client'}
-                    </span>
-                  </Link>
-
-                  <button
-                    onClick={handleLogout}
-                    className="hidden sm:inline-flex p-2 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-full transition"
-                    title="Déconnexion"
-                  >
-                    <LogOut className="w-4 h-4" />
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <div className="flex items-center gap-1.5 sm:gap-2">
-                <Link
-                  to="/connexion"
-                  onClick={() => setMenuOpen(false)}
-                  className="text-xs sm:text-sm font-semibold text-slate-700 hover:text-brand-600 px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-lg hover:bg-slate-100 transition whitespace-nowrap"
-                >
-                  Connexion
-                </Link>
-                <Link
-                  to="/inscription"
-                  onClick={() => setMenuOpen(false)}
-                  className="hidden sm:inline-flex text-xs sm:text-sm font-semibold bg-brand-600 hover:bg-brand-700 text-white px-3.5 py-2 rounded-xl shadow-xs transition whitespace-nowrap"
-                >
-                  S'inscrire
-                </Link>
-              </div>
-            )}
-
-            {/* Mobile menu button */}
             <button
-              onClick={() => setMenuOpen(!menuOpen)}
+              type="button"
+              onClick={() => setMenuOpen((prev) => !prev)}
+              aria-expanded={menuOpen}
               aria-label={menuOpen ? 'Fermer le menu' : 'Ouvrir le menu'}
-              className="md:hidden p-2 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-xl transition shrink-0"
+              className={`inline-flex items-center gap-2 px-3 sm:px-3.5 py-2 rounded-xl border text-xs sm:text-sm font-bold transition shrink-0 ${
+                menuOpen
+                  ? 'bg-slate-900 text-white border-slate-900 shadow-sm'
+                  : 'bg-slate-50 hover:bg-slate-100 text-slate-800 border-slate-200/90'
+              }`}
             >
               {menuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+              <span className="hidden sm:inline">Menu</span>
             </button>
           </div>
         </div>
       </div>
 
-      {/* Mobile Drawer */}
+      {/* Menu déroulant / tiroir unifié (accessible sur ordinateur et mobile via les 3 barres) */}
       {menuOpen && (
-        <div className="md:hidden border-t border-slate-200 bg-white px-4 pt-3 pb-5 space-y-1.5 shadow-lg">
-          <Link
-            to="/"
+        <>
+          {/* Fond cliquable pour fermer le menu */}
+          <div
+            className="fixed inset-0 top-16 bg-slate-950/25 backdrop-blur-[1px] z-40"
             onClick={() => setMenuOpen(false)}
-            className="block px-3.5 py-2.5 rounded-xl text-sm font-semibold text-slate-700 hover:bg-slate-100 transition"
+            aria-hidden="true"
+          />
+
+          <nav
+            aria-label="Menu principal"
+            className="fixed left-0 right-0 top-16 sm:left-auto sm:right-6 lg:right-8 sm:top-[72px] sm:w-80 bg-white sm:rounded-2xl border-b sm:border border-slate-200 shadow-2xl z-50 max-h-[calc(100vh-5rem)] overflow-y-auto p-4 space-y-4"
           >
-            Explorer les excursions
-          </Link>
-
-          {isClient && (
-            <Link
-              to="/mes-reservations"
-              onClick={() => setMenuOpen(false)}
-              className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-sm font-semibold text-slate-700 hover:bg-slate-100 transition"
-            >
-              <Calendar className="w-4 h-4 text-brand-600" />
-              Mes Réservations
-            </Link>
-          )}
-
-          {isOrganizer && (
-            <Link
-              to="/organisateur"
-              onClick={() => setMenuOpen(false)}
-              className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-sm font-semibold text-slate-700 hover:bg-slate-100 transition"
-            >
-              <LayoutDashboard className="w-4 h-4 text-brand-600" />
-              Tableau de bord Organisateur
-            </Link>
-          )}
-
-          {isAdmin && (
-            <Link
-              to="/admin"
-              onClick={() => setMenuOpen(false)}
-              className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-sm font-bold text-brand-700 bg-brand-50 hover:bg-brand-100 transition"
-            >
-              <Shield className="w-4 h-4 text-brand-600" />
-              Administration
-            </Link>
-          )}
-
-          {(isAdmin || isOrganizer) && (
-            <Link
-              to={isAdmin ? '/admin?scan=1' : '/organisateur?scan=1'}
-              onClick={() => setMenuOpen(false)}
-              className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-sm font-extrabold text-white bg-emerald-600 hover:bg-emerald-500 transition shadow-xs"
-            >
-              <QrCode className="w-4 h-4" />
-              Scanner un billet (QR)
-            </Link>
-          )}
-
-          {isLoggedIn ? (
-            <div className="pt-2 mt-2 border-t border-slate-100 space-y-1.5">
+            {/* Carte profil si connecté */}
+            {isLoggedIn && user && (
               <Link
                 to="/profil"
                 onClick={() => setMenuOpen(false)}
-                className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-sm font-semibold text-slate-700 hover:bg-slate-100 transition"
+                className="flex items-center gap-3 p-3 rounded-2xl bg-slate-50 hover:bg-slate-100 border border-slate-200/80 transition"
               >
-                <User className="w-4 h-4 text-slate-500" />
-                Mon Profil ({user.prenom})
+                <div className="w-10 h-10 rounded-full bg-brand-100 text-brand-700 flex items-center justify-center font-extrabold text-sm overflow-hidden shrink-0">
+                  {user.photo ? (
+                    <img src={resolveAssetUrl(user.photo)} alt={user.prenom} className="w-full h-full object-cover" />
+                  ) : (
+                    user.prenom?.[0] || 'U'
+                  )}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-extrabold text-slate-900 truncate">
+                    {user.prenom} {user.nom}
+                  </p>
+                  <p className="text-[11px] text-slate-500 truncate">{user.email}</p>
+                </div>
+                <span className="text-[10px] font-bold uppercase tracking-wider bg-brand-100 text-brand-800 px-2 py-0.5 rounded-full shrink-0">
+                  {isAdmin ? 'Admin' : isOrganizer ? 'Orga' : 'Client'}
+                </span>
               </Link>
-              <button
-                onClick={handleLogout}
-                className="w-full flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-sm font-semibold text-red-600 hover:bg-red-50 transition text-left"
-              >
-                <LogOut className="w-4 h-4" />
-                Déconnexion
-              </button>
+            )}
+
+            {/* Navigation publique */}
+            <div className="space-y-1">
+              <p className="px-3 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+                Navigation
+              </p>
+              <Link to="/" onClick={() => setMenuOpen(false)} className={navLinkClass('/')}>
+                <Compass className="w-4 h-4 text-brand-600 shrink-0" />
+                <span>Explorer les excursions</span>
+              </Link>
+              <Link to="/a-propos" onClick={() => setMenuOpen(false)} className={navLinkClass('/a-propos')}>
+                <Info className="w-4 h-4 text-brand-600 shrink-0" />
+                <span>À propos de nous</span>
+              </Link>
+              <Link to="/contact" onClick={() => setMenuOpen(false)} className={navLinkClass('/contact')}>
+                <Mail className="w-4 h-4 text-brand-600 shrink-0" />
+                <span>Contactez-nous</span>
+              </Link>
             </div>
-          ) : (
-            <div className="pt-3 mt-2 border-t border-slate-100 grid grid-cols-2 gap-2.5">
-              <Link
-                to="/connexion"
-                onClick={() => setMenuOpen(false)}
-                className="text-center text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 px-3 py-2.5 rounded-xl transition"
-              >
-                Connexion
-              </Link>
-              <Link
-                to="/inscription"
-                onClick={() => setMenuOpen(false)}
-                className="text-center text-xs font-bold text-white bg-brand-600 hover:bg-brand-700 px-3 py-2.5 rounded-xl shadow-xs transition"
-              >
-                S'inscrire
-              </Link>
+
+            {/* Espace connecté */}
+            {isLoggedIn && (
+              <div className="pt-3 border-t border-slate-100 space-y-1">
+                <p className="px-3 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+                  Mon espace
+                </p>
+
+                {isClient && (
+                  <Link
+                    to="/mes-reservations"
+                    onClick={() => setMenuOpen(false)}
+                    className={navLinkClass('/mes-reservations')}
+                  >
+                    <Calendar className="w-4 h-4 text-brand-600 shrink-0" />
+                    <span>Mes Réservations</span>
+                  </Link>
+                )}
+
+                {isOrganizer && (
+                  <Link
+                    to="/organisateur"
+                    onClick={() => setMenuOpen(false)}
+                    className={navLinkClass('/organisateur')}
+                  >
+                    <LayoutDashboard className="w-4 h-4 text-brand-600 shrink-0" />
+                    <span>Espace Organisateur</span>
+                  </Link>
+                )}
+
+                {isAdmin && (
+                  <Link to="/admin" onClick={() => setMenuOpen(false)} className={navLinkClass('/admin')}>
+                    <Shield className="w-4 h-4 text-brand-600 shrink-0" />
+                    <span>Administration</span>
+                  </Link>
+                )}
+
+                {(isAdmin || isOrganizer) && (
+                  <Link
+                    to={isAdmin ? '/admin?scan=1' : '/organisateur?scan=1'}
+                    onClick={() => setMenuOpen(false)}
+                    className="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-extrabold text-white bg-emerald-600 hover:bg-emerald-500 transition shadow-xs mt-1"
+                  >
+                    <QrCode className="w-4 h-4 shrink-0" />
+                    <span>Scanner un billet (QR)</span>
+                  </Link>
+                )}
+
+                <Link to="/profil" onClick={() => setMenuOpen(false)} className={navLinkClass('/profil')}>
+                  <User className="w-4 h-4 text-slate-500 shrink-0" />
+                  <span>Mon Profil</span>
+                </Link>
+              </div>
+            )}
+
+            {/* Actions bas de menu : Connexion / Inscription ou Déconnexion */}
+            <div className="pt-3 border-t border-slate-100">
+              {isLoggedIn ? (
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  className="w-full flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-bold text-red-600 bg-red-50 hover:bg-red-100 transition"
+                >
+                  <LogOut className="w-4 h-4" />
+                  <span>Déconnexion</span>
+                </button>
+              ) : (
+                <div className="grid grid-cols-2 gap-2.5">
+                  <Link
+                    to="/connexion"
+                    onClick={() => setMenuOpen(false)}
+                    className="inline-flex items-center justify-center gap-1.5 text-xs font-bold text-slate-800 bg-slate-100 hover:bg-slate-200 px-3 py-2.5 rounded-xl transition"
+                  >
+                    <LogIn className="w-3.5 h-3.5" />
+                    <span>Connexion</span>
+                  </Link>
+                  <Link
+                    to="/inscription"
+                    onClick={() => setMenuOpen(false)}
+                    className="inline-flex items-center justify-center gap-1.5 text-xs font-bold text-white bg-brand-600 hover:bg-brand-700 px-3 py-2.5 rounded-xl shadow-xs transition"
+                  >
+                    <UserPlus className="w-3.5 h-3.5" />
+                    <span>S'inscrire</span>
+                  </Link>
+                </div>
+              )}
             </div>
-          )}
-        </div>
+          </nav>
+        </>
       )}
     </header>
   );

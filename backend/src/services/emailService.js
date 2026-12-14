@@ -696,10 +696,58 @@ const sendExcursionReminderEmail = async ({ to, prenom, excursion, nbPlaces }) =
   });
 };
 
+/**
+ * 6. Message envoyé depuis la page Contactez-nous
+ */
+const sendContactMessageEmail = async ({ nom, email, telephone = '', sujet, message }) => {
+  const supportEmail = process.env.CONTACT_EMAIL || 'delta0events@gmail.com';
+  const escapeHtml = (str) =>
+    String(str || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+
+  const safeNom = escapeHtml(nom);
+  const safeEmail = escapeHtml(email);
+  const safeTel = escapeHtml(telephone);
+  const safeSujet = escapeHtml(sujet);
+  const safeMessage = escapeHtml(message).replace(/\n/g, '<br/>');
+
+  const bodyHtml = `
+    <h2 style="margin:0 0 12px;font-size:20px;color:#0f172a;">Nouveau message de contact 📩</h2>
+    <p style="margin:0 0 16px;font-size:13.5px;color:#475569;line-height:1.6;">
+      Un visiteur vient d'envoyer une demande depuis la page <strong>Contactez-nous</strong> de <strong>Delta-Events</strong> :
+    </p>
+    <div style="background-color:#f8fafc;border:1px solid #e2e8f0;border-radius:14px;padding:16px 18px;margin-bottom:18px;font-size:13px;line-height:1.7;color:#334155;">
+      <div><strong>Nom :</strong> ${safeNom}</div>
+      <div><strong>E-mail :</strong> <a href="mailto:${safeEmail}" style="color:#059669;text-decoration:none;font-weight:700;">${safeEmail}</a></div>
+      ${safeTel ? `<div><strong>Téléphone :</strong> ${safeTel}</div>` : ''}
+      <div><strong>Sujet :</strong> ${safeSujet}</div>
+    </div>
+    <div style="background-color:#ecfdf5;border-left:4px solid #059669;border-radius:10px;padding:16px;font-size:13.5px;line-height:1.65;color:#0f172a;">
+      ${safeMessage}
+    </div>
+  `;
+
+  return dispatchEmail({
+    to: supportEmail,
+    subject: `[Contact Delta-Events] ${sujet} — ${nom}`,
+    text: `Nouveau message de contact Delta-Events\n\nNom : ${nom}\nEmail : ${email}\nTéléphone : ${telephone || 'Non renseigné'}\nSujet : ${sujet}\n\nMessage :\n${message}`,
+    html: wrapHtmlTemplate({
+      title: 'Message de contact',
+      subtitle: 'Support Client & Partenariats — Libreville, GABON',
+      bodyHtml
+    }),
+    logTag: 'EMAIL-CONTACT'
+  });
+};
+
 module.exports = {
   sendVerificationEmail,
   sendPasswordResetEmail,
   sendReservationConfirmationEmail,
   sendExcursionCancelledEmail,
-  sendExcursionReminderEmail
+  sendExcursionReminderEmail,
+  sendContactMessageEmail
 };

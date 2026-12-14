@@ -1,10 +1,12 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { Bell, X } from 'lucide-react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import HomePage from './pages/HomePage';
+import AboutPage from './pages/AboutPage';
+import ContactPage from './pages/ContactPage';
 import ExcursionDetailsPage from './pages/ExcursionDetailsPage';
 import OrganizerProfilePage from './pages/OrganizerProfilePage';
 import ClientDashboardPage from './pages/ClientDashboardPage';
@@ -72,16 +74,28 @@ const LiveNotificationToast = () => {
   );
 };
 
+// Remonte automatiquement en haut de page à chaque changement de route
+const ScrollToTop = () => {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  }, [pathname]);
+  return null;
+};
+
 export default function App() {
   return (
     <AuthProvider>
       <BrowserRouter>
+        <ScrollToTop />
         <div className="min-h-screen flex flex-col bg-slate-50 overflow-x-clip">
           <Navbar />
           <main className="flex-1">
             <Routes>
               {/* Public routes */}
               <Route path="/" element={<HomePage />} />
+              <Route path="/a-propos" element={<AboutPage />} />
+              <Route path="/contact" element={<ContactPage />} />
               <Route path="/excursions/:id" element={<ExcursionDetailsPage />} />
               <Route path="/organisateurs/:id" element={<OrganizerProfilePage />} />
               <Route path="/connexion" element={<LoginPage />} />

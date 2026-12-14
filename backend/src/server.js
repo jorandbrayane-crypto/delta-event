@@ -12,6 +12,7 @@ const reservationRoutes = require('./routes/reservationRoutes');
 const avisRoutes = require('./routes/avisRoutes');
 const notificationRoutes = require('./routes/notificationRoutes');
 const adminRoutes = require('./routes/adminRoutes');
+const contactRoutes = require('./routes/contactRoutes');
 const excursionController = require('./controllers/excursionController');
 const { initSocketIO } = require('./services/notificationService');
 const { startCronJobs } = require('./services/cronService');
@@ -48,6 +49,7 @@ app.use('/api/reservations', reservationRoutes);
 app.use('/api/avis', avisRoutes);
 app.use('/api/notifications', notificationRoutes);
 app.use('/api/admin', adminRoutes);
+app.use('/api/contact', contactRoutes);
 
 // SF-12: Profil public organisateur
 app.get('/api/organisateurs/:id', excursionController.getOrganisateurPublicProfile);

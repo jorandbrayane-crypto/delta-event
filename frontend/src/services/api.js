@@ -294,3 +294,7 @@ export const adminDeleteAvisApi = (id) =>
 
 export const adminBroadcastNotificationApi = (data) =>
   apiFetch('/admin/notifications/broadcast', { method: 'POST', body: JSON.stringify(data) });
+
+// Contact public
+export const sendContactMessageApi = (data) =>
+  apiFetch('/contact', { method: 'POST', body: JSON.stringify(data) });
