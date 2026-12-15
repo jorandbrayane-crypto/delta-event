@@ -4,7 +4,7 @@ import {
   Shield, Users, Compass, Calendar, DollarSign, Star, MessageSquare,
   RefreshCw, Search, Plus, Edit, Trash2, CheckCircle, XCircle,
   Ban, CheckCheck, Megaphone, X, Upload, Camera, Image, AlertTriangle, MailCheck, Eye, EyeOff,
-  FileDown, Radio, QrCode
+  FileDown, Radio, QrCode, Bus, Utensils, Backpack
 } from 'lucide-react';
 import TicketScannerModal from '../components/TicketScannerModal';
 import {
@@ -1493,19 +1493,28 @@ export default function AdminDashboardPage() {
                       excForm.inclus_transport ? 'bg-emerald-50 border-emerald-400 text-emerald-800' : 'bg-white border-slate-200 text-slate-600'
                     }`}>
                       <input type="checkbox" checked={excForm.inclus_transport} onChange={(e) => setExcForm({ ...excForm, inclus_transport: e.target.checked })} className="accent-emerald-600" />
-                      <span>🚌 Transport</span>
+                      <span className="inline-flex items-center gap-1">
+                        <Bus className="w-3.5 h-3.5 shrink-0" />
+                        Transport
+                      </span>
                     </label>
                     <label className={`flex items-center justify-center gap-1.5 p-2 rounded-xl border cursor-pointer font-bold ${
                       excForm.inclus_repas ? 'bg-amber-50 border-amber-400 text-amber-900' : 'bg-white border-slate-200 text-slate-600'
                     }`}>
                       <input type="checkbox" checked={excForm.inclus_repas} onChange={(e) => setExcForm({ ...excForm, inclus_repas: e.target.checked })} className="accent-amber-600" />
-                      <span>🍽️ Repas</span>
+                      <span className="inline-flex items-center gap-1">
+                        <Utensils className="w-3.5 h-3.5 shrink-0" />
+                        Repas
+                      </span>
                     </label>
                     <label className={`flex items-center justify-center gap-1.5 p-2 rounded-xl border cursor-pointer font-bold ${
                       excForm.inclus_equipement ? 'bg-sky-50 border-sky-400 text-sky-900' : 'bg-white border-slate-200 text-slate-600'
                     }`}>
                       <input type="checkbox" checked={excForm.inclus_equipement} onChange={(e) => setExcForm({ ...excForm, inclus_equipement: e.target.checked })} className="accent-sky-600" />
-                      <span>🎒 Équipement</span>
+                      <span className="inline-flex items-center gap-1">
+                        <Backpack className="w-3.5 h-3.5 shrink-0" />
+                        Équipement
+                      </span>
                     </label>
                   </div>
                 </div>

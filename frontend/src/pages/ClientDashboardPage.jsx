@@ -107,7 +107,7 @@ export default function ClientDashboardPage() {
       setRatingTarget(null);
       setActionMessage({
         type: 'success',
-        text: `Merci ! Votre note de ${ratingStars}★ pour "${ratingTarget.excursion.titre}" a été publiée.`
+        text: `Merci ! Votre note de ${ratingStars}/5 pour "${ratingTarget.excursion.titre}" a été publiée.`
       });
       await loadReservations();
     } catch (err) {

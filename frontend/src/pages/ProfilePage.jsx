@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
   User, Phone, Lock, Building, CheckCircle2, AlertCircle,
-  Camera, Trash2, Upload, Eye, EyeOff, Save, RefreshCw
+  Camera, Trash2, Upload, Eye, EyeOff, Save, RefreshCw, FileImage
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { getProfileApi, updateProfileApi, resolveAssetUrl } from '../services/api';
@@ -263,8 +263,9 @@ export default function ProfilePage() {
 
                 {/* Nom du fichier choisi */}
                 {photoFile && (
-                  <p className="text-[11px] text-slate-500 truncate max-w-xs">
-                    📁 {photoFile.name} ({(photoFile.size / 1024).toFixed(0)} Ko)
+                  <p className="text-[11px] text-slate-500 flex items-center gap-1.5 max-w-xs">
+                    <FileImage className="w-3.5 h-3.5 text-brand-600 shrink-0" />
+                    <span className="truncate">{photoFile.name} ({(photoFile.size / 1024).toFixed(0)} Ko)</span>
                   </p>
                 )}
               </div>

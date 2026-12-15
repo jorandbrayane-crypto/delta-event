@@ -1,9 +1,19 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { io } from 'socket.io-client';
-import { Search, MapPin, Calendar, Compass, ShieldCheck, Sparkles, RefreshCw, Star, CheckCircle2 } from 'lucide-react';
+import {
+  Search, MapPin, Calendar, Compass, ShieldCheck, RefreshCw, Star, CheckCircle2,
+  Mountain, Landmark, Trees, ChevronDown, Check
+} from 'lucide-react';
 import { API_ORIGIN, fetchExcursions } from '../services/api';
 import ExcursionCard from '../components/ExcursionCard';
 import { Link, useSearchParams } from 'react-router-dom';
+
+const ACTIVITY_TYPES = [
+  { value: 'tous', label: 'Tous les types', icon: Compass },
+  { value: 'randonnee', label: 'Randonnée', icon: Mountain },
+  { value: 'visite', label: 'Visite touristique', icon: Landmark },
+  { value: 'picnic', label: 'Pique-nique', icon: Trees }
+];
 
 export default function HomePage() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -14,8 +24,31 @@ export default function HomePage() {
   // Search & filter states
   const [lieu, setLieu] = useState('');
   const [type, setType] = useState(searchParams.get('type') || 'tous');
+  const [typeMenuOpen, setTypeMenuOpen] = useState(false);
+  const typeMenuRef = useRef(null);
   const [difficulte, setDifficulte] = useState('tous');
   const [date, setDate] = useState('');
+
+  const selectedActivity = ACTIVITY_TYPES.find((item) => item.value === type) || ACTIVITY_TYPES[0];
+  const SelectedActivityIcon = selectedActivity.icon;
+
+  useEffect(() => {
+    if (!typeMenuOpen) return undefined;
+    const handleClickOutside = (event) => {
+      if (typeMenuRef.current && !typeMenuRef.current.contains(event.target)) {
+        setTypeMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') setTypeMenuOpen(false);
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [typeMenuOpen]);
 
   useEffect(() => {
     const urlType = searchParams.get('type');
@@ -101,29 +134,31 @@ export default function HomePage() {
     <div className="space-y-12 pb-16">
       
       {/* HERO SECTION — BANIÈRE CINÉMATIQUE DELTA-EVENTS */}
-      <section className="relative overflow-hidden bg-slate-950 text-white shadow-2xl">
+      <section className="relative bg-slate-950 text-white shadow-2xl">
         {/* Photographie plein cadre 2K haute résolution (Pointe-Denis face à Libreville) */}
-        <img
-          src="/banner-pointe-hd.jpg"
-          alt="Plage de Pointe-Denis face à Libreville au Gabon — sable blanc, cœur emblématique, ponton et océan azur"
-          className="absolute inset-0 w-full h-full object-cover object-[center_55%] scale-[1.01]"
-        />
+        <div className="absolute inset-0 overflow-hidden pointer-events-none">
+          <img
+            src="/banner-pointe-hd.jpg"
+            alt="Plage de Pointe-Denis face à Libreville au Gabon — sable blanc, cœur emblématique, ponton et océan azur"
+            className="absolute inset-0 w-full h-full object-cover object-[center_55%] scale-[1.01]"
+          />
 
-        {/* Voile directionnel doux : protège la lisibilité à gauche tout en laissant Pointe-Denis lumineux à droite */}
-        <div
-          className="absolute inset-0"
-          style={{
-            background:
-              'linear-gradient(95deg, rgba(2,6,23,0.72) 0%, rgba(2,6,23,0.45) 45%, rgba(2,6,23,0.12) 78%, rgba(2,6,23,0.06) 100%)'
-          }}
-        />
-        <div
-          className="absolute inset-0"
-          style={{
-            background:
-              'linear-gradient(180deg, rgba(2,6,23,0.28) 0%, rgba(2,6,23,0.08) 45%, rgba(2,6,23,0.68) 100%)'
-          }}
-        />
+          {/* Voile directionnel doux : protège la lisibilité à gauche tout en laissant Pointe-Denis lumineux à droite */}
+          <div
+            className="absolute inset-0"
+            style={{
+              background:
+                'linear-gradient(95deg, rgba(2,6,23,0.72) 0%, rgba(2,6,23,0.45) 45%, rgba(2,6,23,0.12) 78%, rgba(2,6,23,0.06) 100%)'
+            }}
+          />
+          <div
+            className="absolute inset-0"
+            style={{
+              background:
+                'linear-gradient(180deg, rgba(2,6,23,0.28) 0%, rgba(2,6,23,0.08) 45%, rgba(2,6,23,0.68) 100%)'
+            }}
+          />
+        </div>
 
         <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-10 pb-14 sm:pt-14 sm:pb-16 space-y-7">
           {/* Carte éditoriale verre fumé — contraste parfait sur le sable blanc tout en dégageant la plage et le ponton à droite */}
@@ -186,20 +221,62 @@ export default function HomePage() {
               </div>
 
               {/* Type d'activité */}
-              <div>
+              <div className="relative" ref={typeMenuRef}>
                 <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1">
                   Type d'activité
                 </label>
-                <select
-                  value={type}
-                  onChange={(e) => setType(e.target.value)}
-                  className="w-full px-3 py-2.5 text-xs sm:text-sm bg-slate-50 rounded-2xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:bg-white transition"
+                <button
+                  type="button"
+                  onClick={() => setTypeMenuOpen((prev) => !prev)}
+                  aria-haspopup="listbox"
+                  aria-expanded={typeMenuOpen}
+                  className="w-full px-3 py-2.5 text-xs sm:text-sm bg-slate-50 rounded-2xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:bg-white transition flex items-center justify-between gap-2 text-left text-slate-800"
                 >
-                  <option value="tous">Tous les types</option>
-                  <option value="randonnee">🥾 Randonnée</option>
-                  <option value="visite">🏛️ Visite touristique</option>
-                  <option value="picnic">🧺 Pique-nique</option>
-                </select>
+                  <span className="inline-flex items-center gap-2 truncate">
+                    <SelectedActivityIcon className="w-4 h-4 text-emerald-600 shrink-0" />
+                    <span className="truncate">{selectedActivity.label}</span>
+                  </span>
+                  <ChevronDown
+                    className={`w-4 h-4 text-slate-400 shrink-0 transition-transform ${
+                      typeMenuOpen ? 'rotate-180' : ''
+                    }`}
+                  />
+                </button>
+
+                {typeMenuOpen && (
+                  <div
+                    role="listbox"
+                    className="absolute left-0 right-0 mt-1.5 bg-white rounded-2xl shadow-xl border border-slate-200 py-1.5 z-30"
+                  >
+                    {ACTIVITY_TYPES.map((item) => {
+                      const ItemIcon = item.icon;
+                      const active = type === item.value;
+                      return (
+                        <button
+                          key={item.value}
+                          type="button"
+                          role="option"
+                          aria-selected={active}
+                          onClick={() => {
+                            setType(item.value);
+                            setTypeMenuOpen(false);
+                          }}
+                          className={`w-full px-3 py-2 text-xs sm:text-sm flex items-center justify-between gap-2 text-left transition ${
+                            active
+                              ? 'bg-emerald-50 text-emerald-800 font-bold'
+                              : 'text-slate-700 hover:bg-slate-50'
+                          }`}
+                        >
+                          <span className="inline-flex items-center gap-2.5">
+                            <ItemIcon className={`w-4 h-4 shrink-0 ${active ? 'text-emerald-600' : 'text-slate-400'}`} />
+                            <span>{item.label}</span>
+                          </span>
+                          {active && <Check className="w-4 h-4 text-emerald-600 shrink-0" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
 
               {/* Date */}

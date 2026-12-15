@@ -263,8 +263,17 @@ export default function MobileMoneyModal({
                   2. Numéro de téléphone {operator.label}
                 </label>
                 <div className="flex items-center rounded-xl border border-slate-300 bg-white focus-within:ring-2 focus-within:ring-brand-500 focus-within:border-brand-500 overflow-hidden">
-                  <span className="px-3 py-3 bg-slate-100 text-slate-600 text-xs font-extrabold border-r border-slate-200 select-none">
-                    🇬🇦 +241
+                  <span className="inline-flex items-center gap-1.5 px-3 py-3 bg-slate-100 text-slate-700 text-xs font-extrabold border-r border-slate-200 select-none">
+                    <svg
+                      viewBox="0 0 18 12"
+                      className="w-[18px] h-3 rounded-[2px] shadow-sm shrink-0"
+                      aria-hidden="true"
+                    >
+                      <rect width="18" height="4" y="0" fill="#009E60" />
+                      <rect width="18" height="4" y="4" fill="#FCD116" />
+                      <rect width="18" height="4" y="8" fill="#3A75C4" />
+                    </svg>
+                    +241
                   </span>
                   <input
                     type="tel"

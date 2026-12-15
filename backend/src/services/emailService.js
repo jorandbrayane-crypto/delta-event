@@ -207,7 +207,7 @@ const wrapHtmlTemplate = ({ title, subtitle, bodyHtml, headerGradient = 'linear-
           <table width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background-color:#ffffff;border-radius:20px;overflow:hidden;border:1px solid #e2e8f0;box-shadow:0 8px 24px rgba(15,23,42,0.06);">
             <tr>
               <td style="background:${headerGradient};padding:26px 32px;text-align:center;">
-                <h1 style="margin:0;color:#ffffff;font-size:24px;font-weight:800;letter-spacing:-0.5px;">🏕️ Delta-Events</h1>
+                <h1 style="margin:0;color:#ffffff;font-size:24px;font-weight:800;letter-spacing:0.5px;">DELTA-EVENTS</h1>
                 <p style="margin:6px 0 0;color:#ecfdf5;font-size:13px;">${subtitle || "Plateforme d'Excursions & Randonnées Plein Air"}</p>
               </td>
             </tr>
@@ -373,7 +373,7 @@ const sendVerificationEmail = async ({ to, prenom, nom, token, code, role = 'uti
 
   const result = await dispatchEmail({
     to,
-    subject: `Votre code Delta-Events : ${code || 'Confirmez votre inscription'} 🏕️`,
+    subject: `Votre code Delta-Events : ${code || 'Confirmez votre inscription'}`,
     text: `Bonjour ${prenom} ${nom},\n\nVotre code de confirmation Delta-Events est : ${code || ''}\n\nOu confirmez via ce lien (valable 24h) :\n${verificationUrl}`,
     html: wrapHtmlTemplate({ title: 'Confirmation d’inscription', bodyHtml }),
     logTag: 'EMAIL-VERIFY',
@@ -410,7 +410,7 @@ const sendPasswordResetEmail = async ({ to, prenom, nom, token, frontendUrl = nu
 
   const result = await dispatchEmail({
     to,
-    subject: 'Réinitialisation de votre mot de passe — Delta-Events 🔐',
+    subject: 'Réinitialisation de votre mot de passe — Delta-Events',
     text: `Bonjour ${prenom} ${nom},\n\nRéinitialisez votre mot de passe Delta-Events via ce lien (valable 1 heure) :\n${resetUrl}`,
     html: wrapHtmlTemplate({
       title: 'Réinitialisation mot de passe',
@@ -511,7 +511,7 @@ const sendReservationConfirmationEmail = async ({
     ? `
       <div style="margin:22px 0;">
         <div style="font-size:11px;font-weight:800;color:#047857;text-transform:uppercase;letter-spacing:0.8px;margin-bottom:10px;">
-          🎫 Vos billets individuels (${sortedBillets.length} QR code${sortedBillets.length > 1 ? 's' : ''} unique${sortedBillets.length > 1 ? 's' : ''})
+          Vos billets individuels (${sortedBillets.length} QR code${sortedBillets.length > 1 ? 's' : ''} unique${sortedBillets.length > 1 ? 's' : ''})
         </div>
         <p style="margin:0 0 12px;font-size:12.5px;color:#475569;line-height:1.5;">
           Chaque participant dispose de son propre QR code à présenter à l'organisateur au point de rendez-vous (<strong>${excursion.point_rendez_vous || excursion.lieu}</strong>) :
@@ -558,7 +558,7 @@ const sendReservationConfirmationEmail = async ({
     : '';
 
   const bodyHtml = `
-    <h2 style="margin:0 0 10px;font-size:21px;color:#0f172a;">Réservation confirmée ! 🎉</h2>
+    <h2 style="margin:0 0 10px;font-size:21px;color:#0f172a;">Réservation confirmée</h2>
     <p style="margin:0 0 18px;font-size:14px;line-height:1.6;color:#475569;">
       Bonjour <strong>${prenom}${nom ? ' ' + nom : ''}</strong>, merci pour votre confiance ! Voici le récapitulatif complet de votre commande <strong>#${reservationId}</strong> (${invoiceNumber}) ainsi que vos billets QR individuels :
     </p>
@@ -606,7 +606,7 @@ const sendReservationConfirmationEmail = async ({
 
   return dispatchEmail({
     to,
-    subject: `Vos billets QR & Facture ${invoiceNumber} : ${excursion.titre} 🎫`,
+    subject: `Vos billets QR & Facture ${invoiceNumber} : ${excursion.titre}`,
     text: `Bonjour ${prenom},\n\nVotre réservation #${reservationId} (${invoiceNumber}) pour "${excursion.titre}" (${nbPlaces} place(s), ${Number(montantTotal).toLocaleString('fr-FR')} FCFA) le ${dateStr} à ${excursion.heure_debut} est confirmée${modePaiement ? ` et payée via ${modePaiement} (Réf. ${referenceTransaction || ''})` : ''}.\nPoint de rendez-vous : ${excursion.point_rendez_vous || excursion.lieu}\nInclus : ${inclusText}${ticketCodesText}\n\nAccédez à vos billets QR et téléchargez votre facture PDF ici : ${detailUrl}`,
     html: wrapHtmlTemplate({
       title: `Billets QR & Facture ${invoiceNumber}`,
@@ -665,7 +665,7 @@ const sendExcursionReminderEmail = async ({ to, prenom, excursion, nbPlaces }) =
   const detailUrl = `${getFrontendUrl()}/excursions/${excursion.id}`;
 
   const bodyHtml = `
-    <h2 style="margin:0 0 12px;font-size:20px;color:#0f172a;">Rappel J-1 : votre sortie a lieu demain ! ⏰</h2>
+    <h2 style="margin:0 0 12px;font-size:20px;color:#0f172a;">Rappel J-1 : votre sortie a lieu demain</h2>
     <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#475569;">
       Bonjour <strong>${prenom}</strong>, préparez vos affaires ! Votre excursion est prévue pour demain :
     </p>
@@ -684,7 +684,7 @@ const sendExcursionReminderEmail = async ({ to, prenom, excursion, nbPlaces }) =
 
   return dispatchEmail({
     to,
-    subject: `Rappel J-1 : ${excursion.titre} demain à ${excursion.heure_debut} ⏰`,
+    subject: `Rappel J-1 : ${excursion.titre} demain à ${excursion.heure_debut}`,
     text: `Bonjour ${prenom}, rappel J-1 : votre excursion "${excursion.titre}" a lieu demain (${dateStr}) à ${excursion.heure_debut} à ${excursion.lieu} (${nbPlaces} place(s)).`,
     html: wrapHtmlTemplate({
       title: 'Rappel J-1',
@@ -715,7 +715,7 @@ const sendContactMessageEmail = async ({ nom, email, telephone = '', sujet, mess
   const safeMessage = escapeHtml(message).replace(/\n/g, '<br/>');
 
   const bodyHtml = `
-    <h2 style="margin:0 0 12px;font-size:20px;color:#0f172a;">Nouveau message de contact 📩</h2>
+    <h2 style="margin:0 0 12px;font-size:20px;color:#0f172a;">Nouveau message de contact</h2>
     <p style="margin:0 0 16px;font-size:13.5px;color:#475569;line-height:1.6;">
       Un visiteur vient d'envoyer une demande depuis la page <strong>Contactez-nous</strong> de <strong>Delta-Events</strong> :
     </p>

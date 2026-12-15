@@ -2,7 +2,8 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import {
   MapPin, Calendar, Clock, Star, Users, ArrowRight,
-  Bus, Utensils, Backpack, Navigation, ShieldCheck, CheckCircle2
+  Bus, Utensils, Backpack, Navigation, ShieldCheck, CheckCircle2,
+  Mountain, Landmark, Trees
 } from 'lucide-react';
 import { resolveAssetUrl } from '../services/api';
 
@@ -10,11 +11,26 @@ export default function ExcursionCard({ excursion }) {
   const getTypeBadge = (type) => {
     switch (type) {
       case 'randonnee':
-        return <span className="bg-emerald-600 text-white text-[11px] font-bold px-2.5 py-0.5 rounded-full uppercase tracking-wider">🥾 Randonnée</span>;
+        return (
+          <span className="inline-flex items-center gap-1.5 bg-emerald-600 text-white text-[11px] font-bold px-2.5 py-0.5 rounded-full uppercase tracking-wider">
+            <Mountain className="w-3.5 h-3.5 shrink-0" />
+            Randonnée
+          </span>
+        );
       case 'visite':
-        return <span className="bg-indigo-600 text-white text-[11px] font-bold px-2.5 py-0.5 rounded-full uppercase tracking-wider">🏛️ Visite</span>;
+        return (
+          <span className="inline-flex items-center gap-1.5 bg-indigo-600 text-white text-[11px] font-bold px-2.5 py-0.5 rounded-full uppercase tracking-wider">
+            <Landmark className="w-3.5 h-3.5 shrink-0" />
+            Visite
+          </span>
+        );
       case 'picnic':
-        return <span className="bg-amber-600 text-white text-[11px] font-bold px-2.5 py-0.5 rounded-full uppercase tracking-wider">🧺 Pique-nique</span>;
+        return (
+          <span className="inline-flex items-center gap-1.5 bg-amber-600 text-white text-[11px] font-bold px-2.5 py-0.5 rounded-full uppercase tracking-wider">
+            <Trees className="w-3.5 h-3.5 shrink-0" />
+            Pique-nique
+          </span>
+        );
       default:
         return <span className="bg-slate-600 text-white text-[11px] font-bold px-2.5 py-0.5 rounded-full uppercase tracking-wider">{type}</span>;
     }

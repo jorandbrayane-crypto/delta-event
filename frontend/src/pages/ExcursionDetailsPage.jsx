@@ -4,7 +4,8 @@ import { io } from 'socket.io-client';
 import {
   MapPin, Calendar, Clock, Star, Users, ArrowLeft, ShieldCheck,
   CheckCircle, AlertCircle, MessageSquare, Send, Sparkles, AlertTriangle,
-  Bus, Utensils, Backpack, Navigation, XCircle, Smartphone
+  Bus, Utensils, Backpack, Navigation, XCircle, Smartphone,
+  Mountain, Landmark, Trees
 } from 'lucide-react';
 import { API_ORIGIN, fetchExcursionById, createReservation, submitReview, resolveAssetUrl } from '../services/api';
 import { useAuth } from '../context/AuthContext';
@@ -203,8 +204,23 @@ export default function ExcursionDetailsPage() {
           {/* Header Info */}
           <div className="space-y-3">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="bg-brand-100 text-brand-800 text-xs font-bold px-3 py-1 rounded-full uppercase tracking-wider">
-                {excursion.type === 'randonnee' ? '🥾 Randonnée' : excursion.type === 'visite' ? '🏛️ Visite Culturelle' : '🧺 Pique-nique'}
+              <span className="inline-flex items-center gap-1.5 bg-brand-100 text-brand-800 text-xs font-bold px-3 py-1 rounded-full uppercase tracking-wider">
+                {excursion.type === 'randonnee' ? (
+                  <>
+                    <Mountain className="w-3.5 h-3.5 shrink-0" />
+                    Randonnée
+                  </>
+                ) : excursion.type === 'visite' ? (
+                  <>
+                    <Landmark className="w-3.5 h-3.5 shrink-0" />
+                    Visite Culturelle
+                  </>
+                ) : (
+                  <>
+                    <Trees className="w-3.5 h-3.5 shrink-0" />
+                    Pique-nique
+                  </>
+                )}
               </span>
               <span className={`text-xs font-semibold px-2.5 py-0.5 rounded-full ${
                 excursion.difficulte === 'facile' ? 'bg-emerald-100 text-emerald-800' :

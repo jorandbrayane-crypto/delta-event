@@ -3,7 +3,8 @@ import { useSearchParams } from 'react-router-dom';
 import {
   Plus, Edit, Trash2, Users, DollarSign, Calendar,
   AlertTriangle, CheckCircle, X, Sparkles, RefreshCw,
-  Upload, Camera, Image, BellRing, CheckCheck, History, ExternalLink, Radio, QrCode
+  Upload, Camera, Image, BellRing, CheckCheck, History, ExternalLink, Radio, QrCode,
+  Mountain, Landmark, Trees, Bus, Utensils, Backpack
 } from 'lucide-react';
 import {
   fetchOrganizerDashboard,
@@ -415,12 +416,21 @@ export default function OrganizerDashboardPage() {
       <div className="grid grid-cols-2 gap-3">
         <div>
           <label className="block font-bold text-slate-700 mb-1">Type *</label>
-          <select value={formData.type} onChange={(e) => setFormData({ ...formData, type: e.target.value })}
-            className="w-full p-2.5 rounded-xl border border-slate-200 focus:ring-2 focus:ring-brand-500">
-            <option value="randonnee">🥾 Randonnée</option>
-            <option value="visite">🏛️ Visite touristique</option>
-            <option value="picnic">🧺 Pique-nique</option>
-          </select>
+          <div className="relative">
+            {formData.type === 'randonnee' ? (
+              <Mountain className="w-4 h-4 text-brand-600 absolute left-3 top-3 pointer-events-none" />
+            ) : formData.type === 'visite' ? (
+              <Landmark className="w-4 h-4 text-brand-600 absolute left-3 top-3 pointer-events-none" />
+            ) : (
+              <Trees className="w-4 h-4 text-brand-600 absolute left-3 top-3 pointer-events-none" />
+            )}
+            <select value={formData.type} onChange={(e) => setFormData({ ...formData, type: e.target.value })}
+              className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-slate-200 focus:ring-2 focus:ring-brand-500">
+              <option value="randonnee">Randonnée</option>
+              <option value="visite">Visite touristique</option>
+              <option value="picnic">Pique-nique</option>
+            </select>
+          </div>
         </div>
         <div>
           <label className="block font-bold text-slate-700 mb-1">Difficulté *</label>
@@ -514,7 +524,10 @@ export default function OrganizerDashboardPage() {
                 onChange={(e) => setFormData({ ...formData, inclus_transport: e.target.checked })}
                 className="accent-emerald-600"
               />
-              <span>🚌 Transport</span>
+              <span className="inline-flex items-center gap-1">
+                <Bus className="w-3.5 h-3.5 shrink-0" />
+                Transport
+              </span>
             </label>
 
             <label className={`flex items-center justify-center gap-1.5 p-2 rounded-xl border cursor-pointer font-bold transition ${
@@ -528,7 +541,10 @@ export default function OrganizerDashboardPage() {
                 onChange={(e) => setFormData({ ...formData, inclus_repas: e.target.checked })}
                 className="accent-amber-600"
               />
-              <span>🍽️ Repas</span>
+              <span className="inline-flex items-center gap-1">
+                <Utensils className="w-3.5 h-3.5 shrink-0" />
+                Repas
+              </span>
             </label>
 
             <label className={`flex items-center justify-center gap-1.5 p-2 rounded-xl border cursor-pointer font-bold transition ${
@@ -542,7 +558,10 @@ export default function OrganizerDashboardPage() {
                 onChange={(e) => setFormData({ ...formData, inclus_equipement: e.target.checked })}
                 className="accent-sky-600"
               />
-              <span>🎒 Équipement</span>
+              <span className="inline-flex items-center gap-1">
+                <Backpack className="w-3.5 h-3.5 shrink-0" />
+                Équipement
+              </span>
             </label>
           </div>
         </div>

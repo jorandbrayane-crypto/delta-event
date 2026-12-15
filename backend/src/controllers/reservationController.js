@@ -1102,7 +1102,7 @@ const scanTicket = async (req, res) => {
     // Notification client + mise à jour temps réel Admin & Organisateur
     await sendNotification({
       userId: resv.utilisateur_id,
-      message: `Embarquement validé ✅ — Votre billet Participant ${billet.numero_place}/${resv.nb_places} (${billet.code_unique}) pour "${exc.titre}" a été scanné au point de rendez-vous.`,
+      message: `Embarquement validé — Votre billet Participant ${billet.numero_place}/${resv.nb_places} (${billet.code_unique}) pour "${exc.titre}" a été scanné au point de rendez-vous.`,
       type: 'confirmation'
     });
 
