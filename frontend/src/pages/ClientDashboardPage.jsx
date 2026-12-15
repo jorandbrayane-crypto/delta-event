@@ -257,7 +257,7 @@ export default function ClientDashboardPage() {
             Découvrez nos randonnées et excursions disponibles et réservez dès maintenant votre prochaine aventure !
           </p>
           <Link
-            to="/"
+            to="/excursions"
             className="inline-block bg-brand-600 hover:bg-brand-700 text-white font-bold text-xs px-5 py-2.5 rounded-xl transition"
           >
             Explorer les excursions →

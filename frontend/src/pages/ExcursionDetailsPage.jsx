@@ -157,7 +157,7 @@ export default function ExcursionDetailsPage() {
           <h2 className="text-lg font-bold text-red-800 mb-2">Excursion introuvable</h2>
           <p className="text-xs text-red-600 mb-6">{error || 'Cette excursion n’existe pas ou a été supprimée.'}</p>
           <Link
-            to="/"
+            to="/excursions"
             className="inline-flex items-center gap-2 bg-slate-900 text-white text-xs font-bold px-4 py-2.5 rounded-xl hover:bg-slate-800"
           >
             <ArrowLeft className="w-4 h-4" /> Retour à la liste
@@ -188,7 +188,7 @@ export default function ExcursionDetailsPage() {
       {/* Back link */}
       <div>
         <Link
-          to="/"
+          to="/excursions"
           className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-slate-900 transition"
         >
           <ArrowLeft className="w-4 h-4" /> Retour aux excursions

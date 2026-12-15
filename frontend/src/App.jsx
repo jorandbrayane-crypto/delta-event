@@ -5,6 +5,7 @@ import { AuthProvider, useAuth } from './context/AuthContext';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import HomePage from './pages/HomePage';
+import ExcursionsPage from './pages/ExcursionsPage';
 import AboutPage from './pages/AboutPage';
 import ContactPage from './pages/ContactPage';
 import ExcursionDetailsPage from './pages/ExcursionDetailsPage';
@@ -94,6 +95,7 @@ export default function App() {
             <Routes>
               {/* Public routes */}
               <Route path="/" element={<HomePage />} />
+              <Route path="/excursions" element={<ExcursionsPage />} />
               <Route path="/a-propos" element={<AboutPage />} />
               <Route path="/contact" element={<ContactPage />} />
               <Route path="/excursions/:id" element={<ExcursionDetailsPage />} />

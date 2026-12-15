@@ -252,7 +252,7 @@ export default function AboutPage() {
           </p>
           <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-1">
             <Link
-              to="/"
+              to="/excursions"
               className="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-white text-emerald-800 hover:bg-emerald-50 font-extrabold text-xs sm:text-sm px-6 py-3 rounded-xl shadow-md transition"
             >
               <span>Explorer les excursions</span>

@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import {
   LogOut, Calendar, LayoutDashboard, Shield, Menu, X, User,
-  QrCode, Compass, Info, Mail, LogIn, UserPlus
+  QrCode, Compass, Info, Mail, LogIn, UserPlus, Home
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { resolveAssetUrl } from '../services/api';
@@ -36,7 +36,12 @@ export default function Navbar() {
     navigate('/');
   };
 
-  const isActive = (path) => location.pathname === path;
+  const isActive = (path) => {
+    if (path === '/excursions') {
+      return location.pathname === '/excursions' || location.pathname.startsWith('/excursions/');
+    }
+    return location.pathname === path;
+  };
 
   const navLinkClass = (path) =>
     `flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition ${
@@ -122,8 +127,12 @@ export default function Navbar() {
                 Navigation
               </p>
               <Link to="/" onClick={() => setMenuOpen(false)} className={navLinkClass('/')}>
+                <Home className="w-4 h-4 text-brand-600 shrink-0" />
+                <span>Accueil</span>
+              </Link>
+              <Link to="/excursions" onClick={() => setMenuOpen(false)} className={navLinkClass('/excursions')}>
                 <Compass className="w-4 h-4 text-brand-600 shrink-0" />
-                <span>Explorer les excursions</span>
+                <span>Excursions</span>
               </Link>
               <Link to="/a-propos" onClick={() => setMenuOpen(false)} className={navLinkClass('/a-propos')}>
                 <Info className="w-4 h-4 text-brand-600 shrink-0" />

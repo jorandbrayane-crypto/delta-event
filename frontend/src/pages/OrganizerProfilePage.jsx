@@ -55,7 +55,7 @@ export default function OrganizerProfilePage() {
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-10">
       
       <div>
-        <Link to="/" className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-slate-900 transition">
+        <Link to="/excursions" className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-slate-900 transition">
           <ArrowLeft className="w-4 h-4" /> Retour aux excursions
         </Link>
       </div>

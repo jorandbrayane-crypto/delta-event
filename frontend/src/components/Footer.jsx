@@ -21,9 +21,10 @@ export default function Footer() {
           <div>
             <h4 className="text-xs font-bold uppercase tracking-wider text-white mb-3">Découvrir</h4>
             <ul className="space-y-2 text-xs">
-              <li><Link to="/?type=randonnee" className="hover:text-brand-400 transition">Randonnées & Treks</Link></li>
-              <li><Link to="/?type=visite" className="hover:text-brand-400 transition">Visites Culturelles & Patrimoine</Link></li>
-              <li><Link to="/?type=picnic" className="hover:text-brand-400 transition">Pique-niques champêtres</Link></li>
+              <li><Link to="/excursions" className="hover:text-brand-400 transition">Toutes les excursions</Link></li>
+              <li><Link to="/excursions?type=randonnee" className="hover:text-brand-400 transition">Randonnées & Treks</Link></li>
+              <li><Link to="/excursions?type=visite" className="hover:text-brand-400 transition">Visites Culturelles & Patrimoine</Link></li>
+              <li><Link to="/excursions?type=picnic" className="hover:text-brand-400 transition">Pique-niques champêtres</Link></li>
               <li><Link to="/a-propos" className="hover:text-brand-400 transition">À propos de nous</Link></li>
               <li><Link to="/contact" className="hover:text-brand-400 transition">Contactez-nous</Link></li>
             </ul>

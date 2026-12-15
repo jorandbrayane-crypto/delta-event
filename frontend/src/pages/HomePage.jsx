@@ -1,12 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { io } from 'socket.io-client';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Search, MapPin, Calendar, Compass, ShieldCheck, RefreshCw, Star, CheckCircle2,
-  Mountain, Landmark, Trees, ChevronDown, Check
+  Mountain, Landmark, Trees, ChevronDown, Check, ArrowRight, Smartphone, QrCode
 } from 'lucide-react';
-import { API_ORIGIN, fetchExcursions } from '../services/api';
-import ExcursionCard from '../components/ExcursionCard';
-import { Link, useSearchParams } from 'react-router-dom';
 
 const ACTIVITY_TYPES = [
   { value: 'tous', label: 'Tous les types', icon: Compass },
@@ -15,22 +12,63 @@ const ACTIVITY_TYPES = [
   { value: 'picnic', label: 'Pique-nique', icon: Trees }
 ];
 
-export default function HomePage() {
-  const [searchParams, setSearchParams] = useSearchParams();
-  const [excursions, setExcursions] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+const ACTIVITY_UNIVERSES = [
+  {
+    type: 'randonnee',
+    title: 'Randonnées & Treks',
+    subtitle: 'Monts de Cristal, Arboretum Raponda Walker',
+    description:
+      'Parcourez la forêt équatoriale, les cascades de Tchimbélé et les sentiers côtiers encadrés par des guides certifiés.',
+    icon: Mountain,
+    badgeBg: 'bg-emerald-100 text-emerald-700',
+    accentHover: 'hover:border-emerald-300',
+    ctaColor: 'text-emerald-700'
+  },
+  {
+    type: 'visite',
+    title: 'Visites Culturelles',
+    subtitle: 'Libreville Historique, Musée National, Bord de Mer',
+    description:
+      'Découvrez le patrimoine gabonais, l’architecture emblématique de Libreville et les récits vivants de nos guides locaux.',
+    icon: Landmark,
+    badgeBg: 'bg-indigo-100 text-indigo-700',
+    accentHover: 'hover:border-indigo-300',
+    ctaColor: 'text-indigo-700'
+  },
+  {
+    type: 'picnic',
+    title: 'Pique-niques & Plages',
+    subtitle: 'Pointe-Denis, Parc National d’Akanda',
+    description:
+      'Évadez-vous face à l’océan, profitez du coucher de soleil depuis Port-Môle et partagez des moments conviviaux en plein air.',
+    icon: Trees,
+    badgeBg: 'bg-amber-100 text-amber-700',
+    accentHover: 'hover:border-amber-300',
+    ctaColor: 'text-amber-700'
+  }
+];
 
-  // Search & filter states
+export default function HomePage() {
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+
+  // États du formulaire de recherche (redirige directement vers /excursions)
   const [lieu, setLieu] = useState('');
-  const [type, setType] = useState(searchParams.get('type') || 'tous');
+  const [type, setType] = useState('tous');
+  const [date, setDate] = useState('');
   const [typeMenuOpen, setTypeMenuOpen] = useState(false);
   const typeMenuRef = useRef(null);
-  const [difficulte, setDifficulte] = useState('tous');
-  const [date, setDate] = useState('');
 
   const selectedActivity = ACTIVITY_TYPES.find((item) => item.value === type) || ACTIVITY_TYPES[0];
   const SelectedActivityIcon = selectedActivity.icon;
+
+  // Compatibilité avec d'anciens liens /?type=... → redirige vers /excursions?type=...
+  useEffect(() => {
+    const legacyType = searchParams.get('type');
+    if (legacyType && ['randonnee', 'visite', 'picnic'].includes(legacyType)) {
+      navigate(`/excursions?type=${encodeURIComponent(legacyType)}`, { replace: true });
+    }
+  }, [searchParams, navigate]);
 
   useEffect(() => {
     if (!typeMenuOpen) return undefined;
@@ -50,90 +88,25 @@ export default function HomePage() {
     };
   }, [typeMenuOpen]);
 
-  useEffect(() => {
-    const urlType = searchParams.get('type');
-    if (urlType && ['randonnee', 'visite', 'picnic'].includes(urlType)) {
-      setType(urlType);
-    }
-  }, [searchParams]);
-
-  const loadExcursions = async (overrideFilters = null) => {
-    try {
-      setLoading(true);
-      setError('');
-      const filters = overrideFilters || { lieu, type, difficulte, date };
-      const data = await fetchExcursions(filters);
-      setExcursions(data.resultats || []);
-    } catch (err) {
-      console.error(err);
-      setError('Impossible de charger les excursions pour le moment.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const filtersRef = useRef({ lieu, type, difficulte, date });
-  useEffect(() => {
-    filtersRef.current = { lieu, type, difficulte, date };
-  }, [lieu, type, difficulte, date]);
-
-  useEffect(() => {
-    loadExcursions();
-  }, [type, difficulte]);
-
-  // Synchronisation temps réel du stock (places restantes) via Socket.io
-  useEffect(() => {
-    const socket = io(API_ORIGIN || undefined, {
-      transports: ['websocket', 'polling']
-    });
-
-    socket.on('stock_updated', (payload) => {
-      if (!payload?.excursionId) return;
-      if (payload.reason === 'excursion_created') {
-        fetchExcursions(filtersRef.current)
-          .then((data) => setExcursions(data.resultats || []))
-          .catch(() => {});
-        return;
-      }
-
-      setExcursions((prev) => {
-        if (payload.statut && payload.statut !== 'actif') {
-          return prev.filter((exc) => Number(exc.id || exc.excursion_id) !== Number(payload.excursionId));
-        }
-        return prev.map((exc) => {
-          if (Number(exc.id || exc.excursion_id) !== Number(payload.excursionId)) return exc;
-          return {
-            ...exc,
-            places_restantes: payload.nb_places_restantes,
-            nb_places_restantes: payload.nb_places_restantes,
-            ...(payload.nb_places_total !== undefined ? { nb_places_total: payload.nb_places_total } : {})
-          };
-        });
-      });
-    });
-
-    return () => {
-      socket.disconnect();
-    };
-  }, []);
-
   const handleSearchSubmit = (e) => {
     e.preventDefault();
-    loadExcursions({ lieu, type, difficulte, date });
+    const params = new URLSearchParams();
+    if (lieu.trim()) params.set('lieu', lieu.trim());
+    if (type && type !== 'tous') params.set('type', type);
+    if (date) params.set('date', date);
+    const query = params.toString();
+    navigate(query ? `/excursions?${query}` : '/excursions');
   };
 
   const resetFilters = () => {
     setLieu('');
     setType('tous');
-    setDifficulte('tous');
     setDate('');
-    loadExcursions({ lieu: '', type: 'tous', difficulte: 'tous', date: '' });
   };
 
   return (
-    <div className="space-y-12 pb-16">
-      
-      {/* HERO SECTION — BANIÈRE CINÉMATIQUE DELTA-EVENTS */}
+    <div className="space-y-14 pb-16">
+      {/* HERO SECTION — BANNIÈRE CINÉMATIQUE DELTA-EVENTS */}
       <section className="relative bg-slate-950 text-white shadow-2xl">
         {/* Photographie plein cadre 2K haute résolution (Pointe-Denis face à Libreville) */}
         <div className="absolute inset-0 overflow-hidden pointer-events-none">
@@ -195,9 +168,27 @@ export default function HomePage() {
                 Avis authentiques
               </span>
             </div>
+
+            {/* Accès rapide vers la page dédiée des excursions */}
+            <div className="flex flex-wrap items-center gap-3 pt-1">
+              <Link
+                to="/excursions"
+                className="inline-flex items-center gap-2 bg-gradient-to-r from-brand-600 to-emerald-500 hover:from-brand-500 hover:to-emerald-400 text-white font-extrabold text-xs sm:text-sm px-5 py-3 rounded-2xl shadow-lg shadow-emerald-600/30 transition"
+              >
+                <Compass className="w-4 h-4 shrink-0" />
+                <span>Voir toutes les excursions</span>
+                <ArrowRight className="w-4 h-4 shrink-0" />
+              </Link>
+              <Link
+                to="/a-propos"
+                className="inline-flex items-center gap-2 bg-white/10 hover:bg-white/20 border border-white/20 text-white font-bold text-xs sm:text-sm px-5 py-3 rounded-2xl transition"
+              >
+                <span>Découvrir Delta-Events</span>
+              </Link>
+            </div>
           </div>
 
-          {/* Barre de recherche flottante effet verre givré */}
+          {/* Barre de recherche flottante — redirige directement vers /excursions avec les filtres */}
           <div className="max-w-5xl pt-2">
             <form
               onSubmit={handleSearchSubmit}
@@ -223,7 +214,7 @@ export default function HomePage() {
               {/* Type d'activité */}
               <div className="relative" ref={typeMenuRef}>
                 <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1">
-                  Type d'activité
+                  Type d&apos;activité
                 </label>
                 <button
                   type="button"
@@ -318,78 +309,99 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* MAIN CATALOG SECTION (SF-10) */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        
-        {/* Filter bar info */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-6 border-b border-slate-200 gap-4">
-          <div>
-            <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">
-              Excursions disponibles ({excursions.length})
+      {/* SECTION PORTAIL — ACCÈS AUX EXCURSIONS PAR UNIVERS */}
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+          <div className="space-y-1.5">
+            <span className="text-xs font-extrabold uppercase tracking-wider text-brand-700">
+              Nos univers d&apos;évasion
+            </span>
+            <h2 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
+              Quelle aventure vous attend au Gabon ?
             </h2>
-            <p className="text-xs sm:text-sm text-slate-500">
-              Réservez votre place en temps réel auprès d'organisateurs passionnés.
+            <p className="text-xs sm:text-sm text-slate-500 max-w-2xl">
+              Choisissez un univers ou parcourez l&apos;ensemble de notre catalogue dédié pour consulter les dates, les prestations incluses et réserver votre place.
             </p>
           </div>
 
-          <div className="flex items-center gap-3">
-            <span className="text-xs font-semibold text-slate-500">Difficulté :</span>
-            <select
-              value={difficulte}
-              onChange={(e) => setDifficulte(e.target.value)}
-              className="text-xs bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 font-medium text-slate-700 focus:outline-none focus:ring-1 focus:ring-brand-500"
-            >
-              <option value="tous">Toutes difficultés</option>
-              <option value="facile">Facile</option>
-              <option value="moyen">Moyen</option>
-              <option value="difficile">Difficile</option>
-            </select>
-          </div>
+          <Link
+            to="/excursions"
+            className="shrink-0 inline-flex items-center gap-2 bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs sm:text-sm px-5 py-3 rounded-2xl shadow-md transition self-start sm:self-auto"
+          >
+            <Compass className="w-4 h-4 text-emerald-400" />
+            <span>Tout le catalogue</span>
+            <ArrowRight className="w-4 h-4" />
+          </Link>
         </div>
 
-        {/* Results */}
-        {loading ? (
-          <div className="py-24 text-center">
-            <div className="w-12 h-12 border-4 border-brand-500 border-t-transparent rounded-full animate-spin mx-auto mb-4" />
-            <p className="text-sm text-slate-500">Recherche des meilleures excursions...</p>
-          </div>
-        ) : error ? (
-          <div className="py-16 text-center bg-red-50 rounded-2xl border border-red-200 p-6 my-6">
-            <p className="text-sm text-red-600 font-semibold">{error}</p>
-            <button
-              onClick={() => loadExcursions()}
-              className="mt-3 text-xs bg-red-600 text-white font-bold px-4 py-2 rounded-lg hover:bg-red-700 transition"
-            >
-              Réessayer
-            </button>
-          </div>
-        ) : excursions.length === 0 ? (
-          <div className="py-20 text-center bg-white rounded-3xl border border-slate-200 p-8 my-6">
-            <div className="w-16 h-16 bg-slate-100 rounded-full flex items-center justify-center mx-auto mb-4 text-slate-400">
-              <Compass className="w-8 h-8" />
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+          {ACTIVITY_UNIVERSES.map((universe) => {
+            const Icon = universe.icon;
+            return (
+              <Link
+                key={universe.type}
+                to={`/excursions?type=${universe.type}`}
+                className={`group bg-white rounded-3xl p-6 sm:p-7 border border-slate-200/90 shadow-xs hover:shadow-xl hover:-translate-y-1 transition-all duration-300 flex flex-col justify-between gap-5 ${universe.accentHover}`}
+              >
+                <div className="space-y-4">
+                  <div className={`w-12 h-12 rounded-2xl flex items-center justify-center ${universe.badgeBg}`}>
+                    <Icon className="w-6 h-6" />
+                  </div>
+                  <div className="space-y-1">
+                    <h3 className="text-lg font-extrabold text-slate-900 group-hover:text-brand-700 transition">
+                      {universe.title}
+                    </h3>
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                      {universe.subtitle}
+                    </p>
+                  </div>
+                  <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                    {universe.description}
+                  </p>
+                </div>
+
+                <div className={`inline-flex items-center gap-1.5 text-xs sm:text-sm font-extrabold ${universe.ctaColor}`}>
+                  <span>Explorer cette catégorie</span>
+                  <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
+                </div>
+              </Link>
+            );
+          })}
+        </div>
+
+        {/* Bandeau d'accès direct au catalogue complet */}
+        <div className="bg-white rounded-3xl border border-slate-200/90 p-6 sm:p-8 flex flex-col md:flex-row items-center justify-between gap-6 shadow-xs">
+          <div className="flex flex-col sm:flex-row items-center sm:items-start gap-4 text-center sm:text-left">
+            <div className="flex items-center gap-2 shrink-0">
+              <span className="w-11 h-11 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center">
+                <Smartphone className="w-5 h-5" />
+              </span>
+              <span className="w-11 h-11 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center">
+                <QrCode className="w-5 h-5" />
+              </span>
             </div>
-            <h3 className="text-lg font-bold text-slate-800 mb-1">Aucune excursion trouvée</h3>
-            <p className="text-xs text-slate-500 max-w-md mx-auto mb-5">
-              Aucune activité ne correspond à vos critères de recherche. Essayez d'ajuster le lieu ou la difficulté.
-            </p>
-            <button
-              onClick={resetFilters}
-              className="text-xs font-semibold bg-brand-600 text-white px-4 py-2 rounded-xl hover:bg-brand-700 transition"
-            >
-              Effacer les filtres
-            </button>
+            <div className="space-y-1">
+              <h3 className="text-base sm:text-lg font-extrabold text-slate-900">
+                Paiement Airtel Money & Moov Money + Billets QR individuels
+              </h3>
+              <p className="text-xs sm:text-sm text-slate-500 max-w-2xl">
+                Chaque réservation génère instantanément votre facture PDF téléchargeable et un billet QR unique par participant vérifié au point de rendez-vous.
+              </p>
+            </div>
           </div>
-        ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 pt-6">
-            {excursions.map((excursion) => (
-              <ExcursionCard key={excursion.id || excursion.excursion_id} excursion={excursion} />
-            ))}
-          </div>
-        )}
+
+          <Link
+            to="/excursions"
+            className="shrink-0 inline-flex items-center gap-2 bg-brand-600 hover:bg-brand-700 text-white font-extrabold text-xs sm:text-sm px-6 py-3.5 rounded-2xl shadow-md transition"
+          >
+            <span>Accéder aux excursions</span>
+            <ArrowRight className="w-4 h-4" />
+          </Link>
+        </div>
       </section>
 
-      {/* WHY CHOOSE US / STATS */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8">
+      {/* COMMENT ÇA MARCHE */}
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="bg-gradient-to-r from-emerald-50 via-teal-50 to-brand-50 rounded-3xl p-8 sm:p-12 border border-emerald-100">
           <div className="text-center max-w-2xl mx-auto mb-10">
             <h3 className="text-xl sm:text-2xl font-extrabold text-slate-900 mb-2">
@@ -407,7 +419,7 @@ export default function HomePage() {
               </div>
               <h4 className="font-bold text-slate-900 text-sm mb-1.5">Découvrez & Filtrez</h4>
               <p className="text-xs text-slate-500 leading-relaxed">
-                Recherchez par type d'activité (randonnée, visite historique, pique-nique), date, lieu géographique et niveau de difficulté.
+                Recherchez par type d&apos;activité (randonnée, visite historique, pique-nique), date, lieu géographique et niveau de difficulté.
               </p>
             </div>
 
@@ -417,7 +429,7 @@ export default function HomePage() {
               </div>
               <h4 className="font-bold text-slate-900 text-sm mb-1.5">Réservez en Temps Réel</h4>
               <p className="text-xs text-slate-500 leading-relaxed">
-                Le système vérifie la disponibilité des places de manière atomique avant de confirmer la réservation et envoie les notifications.
+                Le système vérifie la disponibilité des places de manière atomique avant de confirmer la réservation et d&apos;émettre vos billets QR.
               </p>
             </div>
 
@@ -425,7 +437,7 @@ export default function HomePage() {
               <div className="w-10 h-10 rounded-xl bg-indigo-100 text-indigo-700 flex items-center justify-center font-bold text-base mb-4">
                 3
               </div>
-              <h4 className="font-bold text-slate-900 text-sm mb-1.5">Notez l'Expérience</h4>
+              <h4 className="font-bold text-slate-900 text-sm mb-1.5">Notez l&apos;Expérience</h4>
               <p className="text-xs text-slate-500 leading-relaxed">
                 Après la sortie, laissez une note de 1 à 5 étoiles et un avis certifié pour guider la communauté et valoriser les organisateurs.
               </p>
@@ -439,7 +451,7 @@ export default function HomePage() {
         <div className="bg-slate-900 text-white rounded-3xl p-8 sm:p-10 flex flex-col md:flex-row items-center justify-between gap-6 shadow-xl">
           <div className="space-y-2 max-w-xl text-center md:text-left">
             <span className="text-xs font-bold text-brand-400 uppercase tracking-wider">Espace Professionnels</span>
-            <h3 className="text-2xl font-black">Vous êtes guide ou organisateur d'excursions ?</h3>
+            <h3 className="text-2xl font-black">Vous êtes guide ou organisateur d&apos;excursions ?</h3>
             <p className="text-xs sm:text-sm text-slate-400">
               Créez votre compte organisateur, publiez vos sorties, suivez vos participants et gérez vos réservations en toute simplicité.
             </p>
@@ -452,7 +464,6 @@ export default function HomePage() {
           </Link>
         </div>
       </section>
-
     </div>
   );
 }
