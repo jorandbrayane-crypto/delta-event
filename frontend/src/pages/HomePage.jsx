@@ -163,7 +163,7 @@ export default function HomePage() {
           </div>
 
           {/* Barre de recherche flottante effet verre givré */}
-          <div className="max-w-5xl space-y-4 pt-2">
+          <div className="max-w-5xl pt-2">
             <form
               onSubmit={handleSearchSubmit}
               className="bg-white/95 backdrop-blur-xl p-3.5 sm:p-4 rounded-3xl shadow-2xl ring-1 ring-white/40 text-slate-800 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-left"
@@ -237,51 +237,6 @@ export default function HomePage() {
                 </button>
               </div>
             </form>
-
-            {/* Filtres rapides par catégorie */}
-            <div className="flex flex-wrap items-center gap-2 text-xs">
-              <span className="text-slate-300 font-medium mr-1">Catégories :</span>
-              <button
-                onClick={() => setType('tous')}
-                className={`px-3.5 py-1.5 rounded-full backdrop-blur-md transition border ${
-                  type === 'tous'
-                    ? 'bg-white text-slate-900 border-white font-bold shadow-md'
-                    : 'bg-white/10 hover:bg-white/20 text-white border-white/20'
-                }`}
-              >
-                Toutes les sorties
-              </button>
-              <button
-                onClick={() => setType('randonnee')}
-                className={`px-3.5 py-1.5 rounded-full backdrop-blur-md transition border ${
-                  type === 'randonnee'
-                    ? 'bg-emerald-400 text-slate-950 border-emerald-300 font-bold shadow-md'
-                    : 'bg-white/10 hover:bg-white/20 text-white border-white/20'
-                }`}
-              >
-                🥾 Randonnées
-              </button>
-              <button
-                onClick={() => setType('visite')}
-                className={`px-3.5 py-1.5 rounded-full backdrop-blur-md transition border ${
-                  type === 'visite'
-                    ? 'bg-sky-300 text-slate-950 border-sky-200 font-bold shadow-md'
-                    : 'bg-white/10 hover:bg-white/20 text-white border-white/20'
-                }`}
-              >
-                🏛️ Visites guidées
-              </button>
-              <button
-                onClick={() => setType('picnic')}
-                className={`px-3.5 py-1.5 rounded-full backdrop-blur-md transition border ${
-                  type === 'picnic'
-                    ? 'bg-amber-300 text-slate-950 border-amber-200 font-bold shadow-md'
-                    : 'bg-white/10 hover:bg-white/20 text-white border-white/20'
-                }`}
-              >
-                🧺 Pique-niques
-              </button>
-            </div>
           </div>
         </div>
       </section>
