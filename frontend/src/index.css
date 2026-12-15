@@ -7,6 +7,21 @@
     @apply text-slate-800 bg-slate-50 antialiased;
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   }
+
+  /* Empêche les champs date/time de déborder sur mobile (iOS Safari / Chrome Android) */
+  input[type="date"],
+  input[type="time"] {
+    max-width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    -webkit-appearance: none;
+    appearance: none;
+  }
+
+  input[type="date"]::-webkit-date-and-time-value,
+  input[type="time"]::-webkit-date-and-time-value {
+    text-align: left;
+  }
 }
 
 /* Custom scrollbar */

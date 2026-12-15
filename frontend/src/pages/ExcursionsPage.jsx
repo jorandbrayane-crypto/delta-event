@@ -237,24 +237,24 @@ export default function ExcursionsPage() {
             className="bg-white/95 backdrop-blur-xl p-3.5 sm:p-4 rounded-3xl shadow-2xl ring-1 ring-white/40 text-slate-800 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-left"
           >
             {/* Lieu / Destination */}
-            <div>
+            <div className="min-w-0">
               <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1">
                 Destination / Lieu
               </label>
-              <div className="relative">
+              <div className="relative min-w-0">
                 <MapPin className="w-4 h-4 text-emerald-600 absolute left-3 top-3" />
                 <input
                   type="text"
                   value={lieu}
                   onChange={(e) => setLieu(e.target.value)}
                   placeholder="Libreville, Pointe-Denis, Akanda..."
-                  className="w-full pl-9 pr-3 py-2.5 text-xs sm:text-sm bg-slate-50 rounded-2xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:bg-white transition"
+                  className="w-full min-w-0 pl-9 pr-3 py-2.5 text-xs sm:text-sm bg-slate-50 rounded-2xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:bg-white transition"
                 />
               </div>
             </div>
 
             {/* Type d'activité */}
-            <div className="relative" ref={typeMenuRef}>
+            <div className="relative min-w-0" ref={typeMenuRef}>
               <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1">
                 Type d&apos;activité
               </label>
@@ -310,23 +310,23 @@ export default function ExcursionsPage() {
             </div>
 
             {/* Date */}
-            <div>
+            <div className="min-w-0">
               <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1">
                 Date souhaitée
               </label>
-              <div className="relative">
-                <Calendar className="w-4 h-4 text-emerald-600 absolute left-3 top-3 pointer-events-none" />
+              <div className="flex items-center w-full min-w-0 max-w-full bg-slate-50 rounded-2xl border border-slate-200 focus-within:ring-2 focus-within:ring-brand-500 focus-within:bg-white transition overflow-hidden">
+                <Calendar className="w-4 h-4 text-emerald-600 ml-3 shrink-0 pointer-events-none" />
                 <input
                   type="date"
                   value={date}
                   onChange={(e) => setDate(e.target.value)}
-                  className="w-full pl-9 pr-3 py-2.5 text-xs sm:text-sm bg-slate-50 rounded-2xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:bg-white transition"
+                  className="flex-1 w-full min-w-0 max-w-full bg-transparent px-2.5 py-2.5 text-xs sm:text-sm text-slate-800 outline-none appearance-none"
                 />
               </div>
             </div>
 
             {/* Bouton Rechercher */}
-            <div className="flex items-end gap-2">
+            <div className="flex items-end gap-2 min-w-0">
               <button
                 type="submit"
                 className="flex-1 bg-gradient-to-r from-brand-600 to-emerald-500 hover:from-brand-500 hover:to-emerald-400 text-white font-bold py-2.5 px-4 rounded-2xl shadow-lg shadow-emerald-600/25 transition flex items-center justify-center gap-2 text-xs sm:text-sm"
