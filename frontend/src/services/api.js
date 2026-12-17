@@ -7,6 +7,18 @@ export const resolveAssetUrl = (src) => {
   return `${API_ORIGIN}${src}`;
 };
 
+export const getExcursionFallbackPhoto = (type) => {
+  switch (type) {
+    case 'picnic':
+      return '/banner-pointe-hd.jpg';
+    case 'visite':
+      return '/banner.jpg';
+    case 'randonnee':
+    default:
+      return '/hero-banner.jpg';
+  }
+};
+
 export const getAuthToken = () => {
   return localStorage.getItem('token') || '';
 };

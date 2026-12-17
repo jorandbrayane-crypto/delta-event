@@ -147,3 +147,13 @@ model Notification {
 
   @@map("notifications")
 }
+
+model Media {
+  id         Int      @id @default(autoincrement())
+  filename   String   @unique @db.VarChar(255)
+  mime_type  String   @db.VarChar(100)
+  data       Bytes    @db.LongBlob
+  created_at DateTime @default(now())
+
+  @@map("medias")
+}

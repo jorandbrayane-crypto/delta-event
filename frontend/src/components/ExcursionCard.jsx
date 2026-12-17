@@ -5,7 +5,7 @@ import {
   Bus, Utensils, Backpack, Navigation, ShieldCheck, CheckCircle2,
   Mountain, Landmark, Trees
 } from 'lucide-react';
-import { resolveAssetUrl } from '../services/api';
+import { resolveAssetUrl, getExcursionFallbackPhoto } from '../services/api';
 
 export default function ExcursionCard({ excursion }) {
   const getTypeBadge = (type) => {
@@ -91,9 +91,8 @@ export default function ExcursionCard({ excursion }) {
       ? `Annulation gratuite jusqu'au ${formattedDeadline}`
       : 'Annulation gratuite jusqu’à 24h avant le départ');
 
-  const photoSrc =
-    resolveAssetUrl(excursion.photo) ||
-    'https://images.unsplash.com/photo-1551632811-561732d1e306?auto=format&fit=crop&w=800&q=80';
+  const fallbackPhoto = getExcursionFallbackPhoto(excursion.type);
+  const photoSrc = resolveAssetUrl(excursion.photo) || fallbackPhoto;
 
   return (
     <div className="bg-white rounded-2xl overflow-hidden border border-slate-200/80 shadow-xs hover:shadow-xl hover:-translate-y-1 transition-all duration-300 flex flex-col group">
@@ -102,6 +101,10 @@ export default function ExcursionCard({ excursion }) {
         <img
           src={photoSrc}
           alt={excursion.titre}
+          onError={(e) => {
+            e.currentTarget.onerror = null;
+            e.currentTarget.src = fallbackPhoto;
+          }}
           className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
           loading="lazy"
         />

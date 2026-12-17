@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { Star, MapPin, Calendar, Compass, ShieldCheck, Mail, Phone, ArrowLeft, MessageSquare } from 'lucide-react';
-import { fetchOrganizerProfile } from '../services/api';
+import { fetchOrganizerProfile, resolveAssetUrl } from '../services/api';
 import ExcursionCard from '../components/ExcursionCard';
 
 export default function OrganizerProfilePage() {
@@ -67,7 +67,7 @@ export default function OrganizerProfilePage() {
           {/* Avatar */}
           <div className="w-28 h-28 sm:w-32 sm:h-32 rounded-3xl bg-brand-100 text-brand-800 flex items-center justify-center font-black text-4xl overflow-hidden shrink-0 shadow-lg ring-4 ring-brand-50">
             {organizer.utilisateur?.photo ? (
-              <img src={organizer.utilisateur.photo} alt={organizer.nom_structure} className="w-full h-full object-cover" />
+              <img src={resolveAssetUrl(organizer.utilisateur.photo)} alt={organizer.nom_structure} className="w-full h-full object-cover" />
             ) : (
               organizer.nom_structure?.[0] || 'O'
             )}
@@ -172,7 +172,7 @@ export default function OrganizerProfilePage() {
                   <div className="flex items-center gap-2.5">
                     <div className="w-8 h-8 rounded-full bg-slate-200 text-slate-700 flex items-center justify-center font-bold text-xs overflow-hidden">
                       {avis.utilisateur?.photo ? (
-                        <img src={avis.utilisateur.photo} alt={avis.utilisateur.prenom} className="w-full h-full object-cover" />
+                        <img src={resolveAssetUrl(avis.utilisateur.photo)} alt={avis.utilisateur.prenom} className="w-full h-full object-cover" />
                       ) : (
                         avis.utilisateur?.prenom?.[0] || 'U'
                       )}

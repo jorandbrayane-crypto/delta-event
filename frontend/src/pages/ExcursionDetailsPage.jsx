@@ -7,7 +7,14 @@ import {
   Bus, Utensils, Backpack, Navigation, XCircle, Smartphone,
   Mountain, Landmark, Trees
 } from 'lucide-react';
-import { API_ORIGIN, fetchExcursionById, createReservation, submitReview, resolveAssetUrl } from '../services/api';
+import {
+  API_ORIGIN,
+  fetchExcursionById,
+  createReservation,
+  submitReview,
+  resolveAssetUrl,
+  getExcursionFallbackPhoto
+} from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import MobileMoneyModal from '../components/MobileMoneyModal';
 
@@ -260,8 +267,12 @@ export default function ExcursionDetailsPage() {
           {/* Hero Image */}
           <div className="rounded-3xl overflow-hidden shadow-md bg-slate-100 h-72 sm:h-96">
             <img
-              src={resolveAssetUrl(excursion.photo) || 'https://images.unsplash.com/photo-1551632811-561732d1e306?auto=format&fit=crop&w=1200&q=80'}
+              src={resolveAssetUrl(excursion.photo) || getExcursionFallbackPhoto(excursion.type)}
               alt={excursion.titre}
+              onError={(e) => {
+                e.currentTarget.onerror = null;
+                e.currentTarget.src = getExcursionFallbackPhoto(excursion.type);
+              }}
               className="w-full h-full object-cover"
             />
           </div>
@@ -521,7 +532,7 @@ export default function ExcursionDetailsPage() {
                       <div className="flex items-center gap-2.5">
                         <div className="w-8 h-8 rounded-full bg-slate-200 text-slate-700 flex items-center justify-center font-bold text-xs overflow-hidden">
                           {avis.utilisateur?.photo ? (
-                            <img src={avis.utilisateur.photo} alt={avis.utilisateur.prenom} className="w-full h-full object-cover" />
+                            <img src={resolveAssetUrl(avis.utilisateur.photo)} alt={avis.utilisateur.prenom} className="w-full h-full object-cover" />
                           ) : (
                             avis.utilisateur?.prenom?.[0] || 'U'
                           )}

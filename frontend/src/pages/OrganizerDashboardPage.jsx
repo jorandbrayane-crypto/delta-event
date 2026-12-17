@@ -14,7 +14,8 @@ import {
   completeExcursionApi,
   sendExcursionReminderApi,
   scanTicketApi,
-  resolveAssetUrl
+  resolveAssetUrl,
+  getExcursionFallbackPhoto
 } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import TicketScannerModal from '../components/TicketScannerModal';
@@ -823,13 +824,15 @@ export default function OrganizerDashboardPage() {
                         <td className="py-3.5 px-4">
                           <div className="flex items-center gap-3">
                             <div className="w-10 h-10 rounded-xl overflow-hidden bg-slate-100 shrink-0">
-                              {exc.photo ? (
-                                <img src={resolveUrl(exc.photo)} alt="" className="w-full h-full object-cover" />
-                              ) : (
-                                <div className="w-full h-full flex items-center justify-center">
-                                  <Image className="w-5 h-5 text-slate-300" />
-                                </div>
-                              )}
+                              <img
+                                src={resolveUrl(exc.photo) || getExcursionFallbackPhoto(exc.type)}
+                                alt={exc.titre}
+                                onError={(e) => {
+                                  e.currentTarget.onerror = null;
+                                  e.currentTarget.src = getExcursionFallbackPhoto(exc.type);
+                                }}
+                                className="w-full h-full object-cover"
+                              />
                             </div>
                             <div>
                               <span className="font-bold text-slate-900 block">{exc.titre}</span>

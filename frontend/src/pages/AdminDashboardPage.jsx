@@ -24,7 +24,9 @@ import {
   adminDeleteAvisApi,
   adminBroadcastNotificationApi,
   downloadReservationInvoicePdf,
-  scanTicketApi
+  scanTicketApi,
+  resolveAssetUrl,
+  getExcursionFallbackPhoto
 } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 
@@ -303,7 +305,7 @@ export default function AdminDashboardPage() {
       prix: exc.prix
     });
     setExcPhotoFile(null);
-    setExcPhotoPreview(exc.photo || '');
+    setExcPhotoPreview(resolveAssetUrl(exc.photo) || '');
     setExcModalOpen(true);
   };
 
@@ -840,7 +842,7 @@ export default function AdminDashboardPage() {
                         <div className="flex items-center gap-3">
                           <div className="w-9 h-9 rounded-full bg-brand-100 text-brand-700 flex items-center justify-center font-bold overflow-hidden shrink-0">
                             {u.photo ? (
-                              <img src={u.photo} alt="" className="w-full h-full object-cover" />
+                              <img src={resolveAssetUrl(u.photo)} alt="" className="w-full h-full object-cover" />
                             ) : (
                               u.prenom?.[0] || 'U'
                             )}
@@ -993,13 +995,15 @@ export default function AdminDashboardPage() {
                       <td className="py-3.5 px-4">
                         <div className="flex items-center gap-3">
                           <div className="w-10 h-10 rounded-xl overflow-hidden bg-slate-100 shrink-0">
-                            {exc.photo ? (
-                              <img src={exc.photo} alt="" className="w-full h-full object-cover" />
-                            ) : (
-                              <div className="w-full h-full flex items-center justify-center">
-                                <Image className="w-4 h-4 text-slate-300" />
-                              </div>
-                            )}
+                            <img
+                              src={resolveAssetUrl(exc.photo) || getExcursionFallbackPhoto(exc.type)}
+                              alt={exc.titre}
+                              onError={(e) => {
+                                e.currentTarget.onerror = null;
+                                e.currentTarget.src = getExcursionFallbackPhoto(exc.type);
+                              }}
+                              className="w-full h-full object-cover"
+                            />
                           </div>
                           <div>
                             <span className="font-bold text-slate-900 block">{exc.titre}</span>

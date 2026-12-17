@@ -18,6 +18,29 @@ const resolveApiBaseFromReq = (req) => {
   return host ? `${proto}://${host}` : 'http://localhost:5000';
 };
 
+const signInvoiceDownloadToken = (reservationId, utilisateurId) => {
+  return crypto
+    .createHmac('sha256', JWT_SECRET)
+    .update(`pdf:${reservationId}:${utilisateurId}`)
+    .digest('hex')
+    .slice(0, 32);
+};
+
+const verifyInvoiceDownloadToken = (reservationId, utilisateurId, providedSig) => {
+  if (!providedSig || typeof providedSig !== 'string') return false;
+  const expected = signInvoiceDownloadToken(reservationId, utilisateurId);
+  const bufA = Buffer.from(providedSig.trim());
+  const bufB = Buffer.from(expected);
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+};
+
+const buildSignedInvoicePdfUrl = (apiBaseUrl, reservationId, utilisateurId) => {
+  const base = (apiBaseUrl || process.env.RENDER_EXTERNAL_URL || 'https://delta-events-api.onrender.com').replace(/\/$/, '');
+  const sig = signInvoiceDownloadToken(reservationId, utilisateurId);
+  return `${base}/api/reservations/${reservationId}/facture-pdf?sig=${encodeURIComponent(sig)}`;
+};
+
 /**
  * Validation & simulation sécurisée d'une transaction Mobile Money (Gabon : Airtel Money / Moov Money)
  * - Numéro finissant par "00" -> Solde insuffisant (HTTP 402)
@@ -247,14 +270,12 @@ const createReservation = async (req, res) => {
       const apiBaseUrl = resolveApiBaseFromReq(req);
       try {
         let pdfBuffer = null;
-        // Générer la pièce jointe PDF uniquement pour SMTP / Brevo (le webhook Gmail envoie le lien direct)
-        if (!process.env.MAIL_WEBHOOK_URL) {
-          try {
-            pdfBuffer = await generateInvoicePdfBuffer(resultat.reservation, originUrl);
-          } catch (pdfErr) {
-            console.error('Erreur génération PDF email:', pdfErr.message);
-          }
+        try {
+          pdfBuffer = await generateInvoicePdfBuffer(resultat.reservation, originUrl);
+        } catch (pdfErr) {
+          console.error('Erreur génération PDF email:', pdfErr.message);
         }
+        const pdfDownloadUrl = buildSignedInvoicePdfUrl(apiBaseUrl, resultat.reservation.id, req.user.id);
         emailResult = await sendReservationConfirmationEmail({
           to: req.user.email,
           prenom: req.user.prenom,
@@ -268,6 +289,7 @@ const createReservation = async (req, res) => {
           referenceTransaction: paymentInfo?.reference || null,
           datePaiement: paymentInfo?.datePaiement || resultat.reservation.created_at,
           pdfBuffer,
+          pdfDownloadUrl,
           billets: resultat.billets,
           frontendUrl: originUrl,
           apiBaseUrl
@@ -417,13 +439,12 @@ const payExistingReservation = async (req, res) => {
       const apiBaseUrl = resolveApiBaseFromReq(req);
       try {
         let pdfBuffer = null;
-        if (!process.env.MAIL_WEBHOOK_URL) {
-          try {
-            pdfBuffer = await generateInvoicePdfBuffer(updated, originUrl);
-          } catch (pdfErr) {
-            console.error('Erreur génération PDF email paiement:', pdfErr.message);
-          }
+        try {
+          pdfBuffer = await generateInvoicePdfBuffer(updated, originUrl);
+        } catch (pdfErr) {
+          console.error('Erreur génération PDF email paiement:', pdfErr.message);
         }
+        const pdfDownloadUrl = buildSignedInvoicePdfUrl(apiBaseUrl, updated.id, updated.utilisateur_id);
         emailResult = await sendReservationConfirmationEmail({
           to: targetEmail,
           prenom: updated.utilisateur?.prenom || req.user.prenom,
@@ -437,6 +458,7 @@ const payExistingReservation = async (req, res) => {
           referenceTransaction: paymentResult.reference,
           datePaiement: paymentResult.datePaiement,
           pdfBuffer,
+          pdfDownloadUrl,
           billets,
           frontendUrl: originUrl,
           apiBaseUrl
@@ -525,13 +547,12 @@ const resendReservationEmail = async (req, res) => {
     const apiBaseUrl = resolveApiBaseFromReq(req);
 
     let pdfBuffer = null;
-    if (!process.env.MAIL_WEBHOOK_URL) {
-      try {
-        pdfBuffer = await generateInvoicePdfBuffer(reservation, originUrl);
-      } catch (pdfErr) {
-        console.error('Erreur génération PDF renvoi email:', pdfErr.message);
-      }
+    try {
+      pdfBuffer = await generateInvoicePdfBuffer(reservation, originUrl);
+    } catch (pdfErr) {
+      console.error('Erreur génération PDF renvoi email:', pdfErr.message);
     }
+    const pdfDownloadUrl = buildSignedInvoicePdfUrl(apiBaseUrl, reservation.id, reservation.utilisateur_id);
 
     const mailResult = await sendReservationConfirmationEmail({
       to: targetEmail,
@@ -546,6 +567,7 @@ const resendReservationEmail = async (req, res) => {
       referenceTransaction: reservation.reference_transaction || null,
       datePaiement: reservation.date_paiement || reservation.created_at,
       pdfBuffer,
+      pdfDownloadUrl,
       billets,
       frontendUrl: originUrl,
       apiBaseUrl
@@ -594,12 +616,19 @@ const downloadInvoicePdf = async (req, res) => {
       return res.status(404).json({ erreur: 'Réservation introuvable.' });
     }
 
-    const isOwner = reservation.utilisateur_id === req.user.id;
-    const isAdmin = req.user.role === 'admin';
-    const isOrganizer = req.user.organisateurId && reservation.excursion?.organisateur_id === req.user.organisateurId;
+    const hasValidSig = verifyInvoiceDownloadToken(reservation.id, reservation.utilisateur_id, req.query.sig);
 
-    if (!isOwner && !isAdmin && !isOrganizer) {
-      return res.status(403).json({ erreur: 'Accès non autorisé à cette facture.' });
+    if (!hasValidSig) {
+      if (!req.user) {
+        return res.status(401).json({ erreur: 'Vous devez être connecté pour télécharger cette facture.' });
+      }
+      const isOwner = reservation.utilisateur_id === req.user.id;
+      const isAdmin = req.user.role === 'admin';
+      const isOrganizer = req.user.organisateurId && reservation.excursion?.organisateur_id === req.user.organisateurId;
+
+      if (!isOwner && !isAdmin && !isOrganizer) {
+        return res.status(403).json({ erreur: 'Accès non autorisé à cette facture.' });
+      }
     }
 
     reservation.billets = await ensureBilletsForReservation(reservation);
@@ -849,6 +878,7 @@ const getTicketQrImage = async (req, res) => {
     res.setHeader('Content-Type', 'image/png');
     res.setHeader('Cache-Control', 'public, max-age=86400');
     res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
     return res.status(200).send(pngBuffer);
   } catch (error) {
     console.error('Erreur getTicketQrImage:', error);

@@ -27,28 +27,61 @@ const parseSender = () => {
 
 /**
  * Envoi via Google Apps Script Web App (HTTPS port 443 — 100 % gratuit, sans SMS, utilise directement Gmail)
- * Inclut timeout 20s (cold start Google Apps Script) + 1 tentative automatique de relance.
+ * Supporte les pièces jointes (PDF Facture + Billets QR) et les images embarquées (inlineImages CID)
+ * avec compatibilité descendante si le script distant est encore en v1.
  */
-const sendViaMailWebhook = async ({ to, subject, text, html }) => {
+const sendViaMailWebhook = async ({ to, subject, text, html, htmlWithCid = null, attachments = [] }) => {
   const webhookUrl = process.env.MAIL_WEBHOOK_URL;
   if (!webhookUrl) return null;
 
+  const inlineImages = {};
+  const regularAttachments = [];
+
+  if (Array.isArray(attachments)) {
+    for (const att of attachments) {
+      if (!att || !att.content) continue;
+      const b64 = Buffer.isBuffer(att.content)
+        ? att.content.toString('base64')
+        : Buffer.from(att.content).toString('base64');
+
+      if (att.cid) {
+        inlineImages[att.cid] = {
+          name: att.filename || `${att.cid}.png`,
+          mimeType: att.contentType || 'image/png',
+          data: b64
+        };
+      } else if (att.filename) {
+        regularAttachments.push({
+          name: att.filename,
+          mimeType: att.contentType || 'application/octet-stream',
+          data: b64
+        });
+      }
+    }
+  }
+
+  const hasInlineImages = Object.keys(inlineImages).length > 0;
+  const payload = {
+    secret: process.env.MAIL_WEBHOOK_SECRET || '',
+    to,
+    subject,
+    text,
+    html,
+    ...(htmlWithCid && hasInlineImages ? { htmlWithCid } : {}),
+    ...(hasInlineImages ? { inlineImages } : {}),
+    ...(regularAttachments.length > 0 ? { attachments: regularAttachments } : {})
+  };
+
   const attemptSend = async () => {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 20000);
+    const timer = setTimeout(() => controller.abort(), 25000);
 
     try {
       const response = await fetch(webhookUrl, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         redirect: 'follow',
-        body: JSON.stringify({
-          secret: process.env.MAIL_WEBHOOK_SECRET || '',
-          to,
-          subject,
-          text,
-          html
-        }),
+        body: JSON.stringify(payload),
         signal: controller.signal
       });
 
@@ -99,14 +132,15 @@ const sendViaBrevoApi = async ({ to, subject, text, html, attachments = [] }) =>
   };
 
   if (Array.isArray(attachments) && attachments.length > 0) {
-    payload.attachment = attachments
-      .filter((att) => att && att.filename && att.content)
-      .map((att) => ({
+    const fileAtts = attachments.filter((att) => att && att.filename && att.content && !att.cid);
+    if (fileAtts.length > 0) {
+      payload.attachment = fileAtts.map((att) => ({
         name: att.filename,
         content: Buffer.isBuffer(att.content)
           ? att.content.toString('base64')
           : Buffer.from(att.content).toString('base64')
       }));
+    }
   }
 
   try {
@@ -231,14 +265,14 @@ const wrapHtmlTemplate = ({ title, subtitle, bodyHtml, headerGradient = 'linear-
 </html>
 `;
 
-const dispatchEmail = async ({ to, subject, text, html, attachments = [], logTag = 'EMAIL', fallbackUrl = null }) => {
+const dispatchEmail = async ({ to, subject, text, html, htmlWithCid = null, attachments = [], logTag = 'EMAIL', fallbackUrl = null }) => {
   let lastUpstreamError = null;
 
   // 1. Priorité 1 : Webhook HTTPS Google Apps Script (utilise directement delta0events@gmail.com sur port 443)
   if (process.env.MAIL_WEBHOOK_URL) {
     try {
-      await sendViaMailWebhook({ to, subject, text, html });
-      console.log(`[${logTag}] Envoyé à ${to} (mode: webhook-gmail)`);
+      const webhookResp = await sendViaMailWebhook({ to, subject, text, html, htmlWithCid, attachments });
+      console.log(`[${logTag}] Envoyé à ${to} (mode: webhook-gmail${webhookResp?.v >= 2 ? '-v2' : ''})`);
       return { sent: true, mode: 'webhook', previewUrl: null, fallbackUrl };
     } catch (webhookErr) {
       lastUpstreamError = webhookErr.message;
@@ -275,7 +309,7 @@ const dispatchEmail = async ({ to, subject, text, html, attachments = [], logTag
     to,
     subject,
     text,
-    html,
+    html: htmlWithCid || html,
     ...(Array.isArray(attachments) && attachments.length > 0 ? { attachments } : {})
   };
 
@@ -441,6 +475,7 @@ const sendReservationConfirmationEmail = async ({
   referenceTransaction = null,
   datePaiement = null,
   pdfBuffer = null,
+  pdfDownloadUrl = null,
   billets = [],
   frontendUrl = null,
   apiBaseUrl = null
@@ -458,17 +493,16 @@ const sendReservationConfirmationEmail = async ({
     ? [...billets].sort((a, b) => a.numero_place - b.numero_place)
     : [];
 
-  // En mode webhook/Brevo (production), Gmail charge les images QR depuis notre propre API HTTPS.
-  // En mode SMTP local, on embarque aussi chaque QR PNG en pièce jointe inline (cid:).
-  const useHttpQrImage = Boolean(process.env.MAIL_WEBHOOK_URL || process.env.BREVO_API_KEY);
-  const publicApiBase = (
-    apiBaseUrl ||
-    process.env.RENDER_EXTERNAL_URL ||
-    'https://delta-events-api.onrender.com'
-  ).replace(/\/$/, '');
+  // URL API publique (évite localhost dans un e-mail distant si envoyé via webhook/Brevo)
+  const rawApiBase = (apiBaseUrl || process.env.RENDER_EXTERNAL_URL || 'https://delta-events-api.onrender.com').replace(/\/$/, '');
+  const publicApiBase =
+    /^http:\/\/localhost\b|^http:\/\/127\.0\.0\.1\b/i.test(rawApiBase) && (process.env.MAIL_WEBHOOK_URL || process.env.BREVO_API_KEY)
+      ? (process.env.RENDER_EXTERNAL_URL || 'https://delta-events-api.onrender.com').replace(/\/$/, '')
+      : rawApiBase;
 
+  // Toujours générer les QR codes PNG (logo Delta-Events centré) pour l'intégration CID directe dans Gmail & SMTP
   const qrInlineAttachments = [];
-  if (!useHttpQrImage && sortedBillets.length > 0) {
+  if (sortedBillets.length > 0) {
     for (const billet of sortedBillets) {
       try {
         const qrBuf = await generateTicketQrPngBuffer(billet.code_unique, resolvedFrontend);
@@ -476,7 +510,7 @@ const sendReservationConfirmationEmail = async ({
           filename: `QR_${billet.code_unique}.png`,
           content: qrBuf,
           contentType: 'image/png',
-          cid: `qr_ticket_${billet.numero_place}@delta-events`
+          cid: `qr_ticket_${billet.numero_place}`
         });
       } catch (qrErr) {
         console.error('Erreur génération QR inline email:', qrErr.message);
@@ -506,20 +540,19 @@ const sendReservationConfirmationEmail = async ({
     ? `<tr><td style="padding:6px 0;color:#64748b;width:42%;">Point de rendez-vous</td><td style="padding:6px 0;color:#065f46;font-weight:700;">${excursion.point_rendez_vous}</td></tr>`
     : '';
 
-  // Cartes individuelles QR code (1 par participant)
-  const ticketsHtml = sortedBillets.length > 0
+  const buildTicketsHtml = (useCid) => (sortedBillets.length > 0
     ? `
       <div style="margin:22px 0;">
         <div style="font-size:11px;font-weight:800;color:#047857;text-transform:uppercase;letter-spacing:0.8px;margin-bottom:10px;">
           Vos billets individuels (${sortedBillets.length} QR code${sortedBillets.length > 1 ? 's' : ''} unique${sortedBillets.length > 1 ? 's' : ''})
         </div>
         <p style="margin:0 0 12px;font-size:12.5px;color:#475569;line-height:1.5;">
-          Chaque participant dispose de son propre QR code à présenter à l'organisateur au point de rendez-vous (<strong>${excursion.point_rendez_vous || excursion.lieu}</strong>) :
+          Chaque participant dispose de son propre QR code à présenter à l'organisateur au point de rendez-vous (<strong>${excursion.point_rendez_vous || excursion.lieu}</strong>) — également inclus dans la facture PDF jointe :
         </p>
         ${sortedBillets.map((billet) => {
-          const qrSrc = useHttpQrImage
-            ? `${publicApiBase}/api/reservations/billets/${encodeURIComponent(billet.code_unique)}/qr.png?v=2`
-            : `cid:qr_ticket_${billet.numero_place}@delta-events`;
+          const qrSrc = useCid
+            ? `cid:qr_ticket_${billet.numero_place}`
+            : `${publicApiBase}/api/reservations/billets/${encodeURIComponent(billet.code_unique)}/qr.png?v=3`;
           const verifyUrl = `${resolvedFrontend}/verifier-billet/${encodeURIComponent(billet.code_unique)}`;
           return `
             <table width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #cbd5e1;border-left:5px solid #059669;border-radius:12px;margin-bottom:12px;background-color:#ffffff;">
@@ -555,9 +588,11 @@ const sendReservationConfirmationEmail = async ({
         }).join('')}
       </div>
     `
-    : '';
+    : '');
 
-  const bodyHtml = `
+  const resolvedPdfUrl = pdfDownloadUrl || detailUrl;
+
+  const buildBodyHtml = (useCid) => `
     <h2 style="margin:0 0 10px;font-size:21px;color:#0f172a;">Réservation confirmée</h2>
     <p style="margin:0 0 18px;font-size:14px;line-height:1.6;color:#475569;">
       Bonjour <strong>${prenom}${nom ? ' ' + nom : ''}</strong>, merci pour votre confiance ! Voici le récapitulatif complet de votre commande <strong>#${reservationId}</strong> (${invoiceNumber}) ainsi que vos billets QR individuels :
@@ -578,13 +613,18 @@ const sendReservationConfirmationEmail = async ({
         <tr><td style="padding:10px 0 0;color:#0f172a;font-weight:800;font-size:14px;border-top:2px solid #cbd5e1;">Montant total</td><td style="padding:10px 0 0;color:#059669;font-weight:900;font-size:16px;border-top:2px solid #cbd5e1;">${Number(montantTotal).toLocaleString('fr-FR')} FCFA</td></tr>
       </table>
     </div>
-    ${ticketsHtml}
-    <p style="margin:0 0 18px;font-size:12.5px;line-height:1.55;color:#64748b;">
-      Votre facture officielle <strong>${invoiceNumber}</strong> et l'ensemble de vos billets QR sont également téléchargeables au format PDF depuis votre reçu en ligne${pdfBuffer ? ' (et joints en PDF à cet e-mail)' : ''}.
+    ${buildTicketsHtml(useCid)}
+    <p style="margin:0 0 18px;font-size:12.5px;line-height:1.55;color:#475569;">
+      Votre facture officielle <strong>${invoiceNumber}</strong> et <strong>l'ensemble de vos billets QR individuels</strong> sont regroupés dans le document PDF${pdfBuffer ? ' joint à cet e-mail et' : ''} téléchargeable directement ci-dessous :
     </p>
+    <div style="text-align:center;margin-bottom:12px;">
+      <a href="${resolvedPdfUrl}" style="display:inline-block;background-color:#059669;color:#ffffff;text-decoration:none;font-weight:800;font-size:14px;padding:13px 26px;border-radius:12px;">
+        Télécharger le PDF (Facture + Billets QR)
+      </a>
+    </div>
     <div style="text-align:center;">
-      <a href="${detailUrl}" style="display:inline-block;background-color:#059669;color:#ffffff;text-decoration:none;font-weight:700;font-size:14px;padding:13px 26px;border-radius:12px;">
-        Voir mes billets QR &amp; télécharger la facture PDF
+      <a href="${detailUrl}" style="display:inline-block;background-color:#0f172a;color:#ffffff;text-decoration:none;font-weight:700;font-size:12.5px;padding:10px 20px;border-radius:10px;">
+        Ouvrir mon reçu et mes QR codes en ligne
       </a>
     </div>
   `;
@@ -604,15 +644,26 @@ const sendReservationConfirmationEmail = async ({
     ? `\n\nVos codes billets individuels (1 par participant) :\n${sortedBillets.map((b) => `- Participant ${b.numero_place}/${sortedBillets.length} : ${b.code_unique}`).join('\n')}`
     : '';
 
+  const htmlHttp = wrapHtmlTemplate({
+    title: `Billets QR & Facture ${invoiceNumber}`,
+    subtitle: 'Reçu de commande & Billets électroniques vérifiables',
+    bodyHtml: buildBodyHtml(false)
+  });
+
+  const htmlWithCid = qrInlineAttachments.length > 0
+    ? wrapHtmlTemplate({
+        title: `Billets QR & Facture ${invoiceNumber}`,
+        subtitle: 'Reçu de commande & Billets électroniques vérifiables',
+        bodyHtml: buildBodyHtml(true)
+      })
+    : htmlHttp;
+
   return dispatchEmail({
     to,
     subject: `Vos billets QR & Facture ${invoiceNumber} : ${excursion.titre}`,
-    text: `Bonjour ${prenom},\n\nVotre réservation #${reservationId} (${invoiceNumber}) pour "${excursion.titre}" (${nbPlaces} place(s), ${Number(montantTotal).toLocaleString('fr-FR')} FCFA) le ${dateStr} à ${excursion.heure_debut} est confirmée${modePaiement ? ` et payée via ${modePaiement} (Réf. ${referenceTransaction || ''})` : ''}.\nPoint de rendez-vous : ${excursion.point_rendez_vous || excursion.lieu}\nInclus : ${inclusText}${ticketCodesText}\n\nAccédez à vos billets QR et téléchargez votre facture PDF ici : ${detailUrl}`,
-    html: wrapHtmlTemplate({
-      title: `Billets QR & Facture ${invoiceNumber}`,
-      subtitle: 'Reçu de commande & Billets électroniques vérifiables',
-      bodyHtml
-    }),
+    text: `Bonjour ${prenom},\n\nVotre réservation #${reservationId} (${invoiceNumber}) pour "${excursion.titre}" (${nbPlaces} place(s), ${Number(montantTotal).toLocaleString('fr-FR')} FCFA) le ${dateStr} à ${excursion.heure_debut} est confirmée${modePaiement ? ` et payée via ${modePaiement} (Réf. ${referenceTransaction || ''})` : ''}.\nPoint de rendez-vous : ${excursion.point_rendez_vous || excursion.lieu}\nInclus : ${inclusText}${ticketCodesText}\n\nTéléchargez votre facture PDF avec tous vos QR codes ici : ${resolvedPdfUrl}\nOu consultez votre reçu en ligne : ${detailUrl}`,
+    html: htmlHttp,
+    htmlWithCid,
     attachments,
     logTag: 'EMAIL-BOOKING',
     fallbackUrl: detailUrl

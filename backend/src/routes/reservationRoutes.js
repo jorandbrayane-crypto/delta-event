@@ -1,7 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const reservationController = require('../controllers/reservationController');
-const { authMiddleware } = require('../middlewares/auth');
+const { authMiddleware, optionalAuth } = require('../middlewares/auth');
 
 // SF-15: Mes réservations (placé avant /:id)
 router.get('/mes-reservations', authMiddleware, reservationController.getMyReservations);
@@ -11,8 +11,8 @@ router.get('/billets/:code/qr.png', reservationController.getTicketQrImage);
 router.get('/billets/:code/verifier', reservationController.verifyTicketByCode);
 router.post('/billets/scanner', authMiddleware, reservationController.scanTicket);
 
-// Téléchargement automatique de la facture / reçu PDF (SF-30)
-router.get('/:id/facture-pdf', authMiddleware, reservationController.downloadInvoicePdf);
+// Téléchargement automatique de la facture / reçu PDF (SF-30) — accepte JWT OU signature HMAC sécurisée (?sig=...) depuis l'e-mail
+router.get('/:id/facture-pdf', optionalAuth, reservationController.downloadInvoicePdf);
 
 // Renvoi de l'e-mail récapitulatif avec billets QR individuels (SF-30 / SF-31)
 router.post('/:id/renvoyer-email', authMiddleware, reservationController.resendReservationEmail);

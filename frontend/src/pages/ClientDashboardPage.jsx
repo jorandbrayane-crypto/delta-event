@@ -10,7 +10,8 @@ import {
   submitReview,
   payReservationApi,
   downloadReservationInvoicePdf,
-  resolveAssetUrl
+  resolveAssetUrl,
+  getExcursionFallbackPhoto
 } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import MobileMoneyModal from '../components/MobileMoneyModal';
@@ -284,8 +285,12 @@ export default function ClientDashboardPage() {
                 <div className="flex gap-4 items-start flex-1 min-w-0">
                   <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl overflow-hidden bg-slate-100 shrink-0">
                     <img
-                      src={resolveAssetUrl(exc.photo) || 'https://images.unsplash.com/photo-1551632811-561732d1e306?auto=format&fit=crop&w=400&q=80'}
+                      src={resolveAssetUrl(exc.photo) || getExcursionFallbackPhoto(exc.type)}
                       alt={exc.titre}
+                      onError={(e) => {
+                        e.currentTarget.onerror = null;
+                        e.currentTarget.src = getExcursionFallbackPhoto(exc.type);
+                      }}
                       className="w-full h-full object-cover"
                     />
                   </div>
