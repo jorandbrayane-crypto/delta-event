@@ -12,13 +12,14 @@ import { DeltaLogoMark } from '../components/DeltaLogo';
 export default function VerifyTicketPage() {
   const { code } = useParams();
   const location = useLocation();
-  const { isLoggedIn } = useAuth();
+  const { isLoggedIn, isAdmin, isOrganizer } = useAuth();
 
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [checkInLoading, setCheckInLoading] = useState(false);
   const [checkInMessage, setCheckInMessage] = useState('');
+  const [justValidated, setJustValidated] = useState(false);
 
   const loadTicket = async () => {
     try {
@@ -35,6 +36,8 @@ export default function VerifyTicketPage() {
   };
 
   useEffect(() => {
+    setJustValidated(false);
+    setCheckInMessage('');
     loadTicket();
   }, [code, isLoggedIn]);
 
@@ -43,9 +46,11 @@ export default function VerifyTicketPage() {
       setCheckInLoading(true);
       setCheckInMessage('');
       const res = await scanTicketApi(code);
-      setCheckInMessage(res.message || 'Embarquement validé avec succès !');
+      setJustValidated(true);
+      setCheckInMessage(res.message || 'Ticket validé avec succès !');
       await loadTicket();
     } catch (err) {
+      setJustValidated(false);
       setError(err.message || 'Impossible de valider ce billet.');
     } finally {
       setCheckInLoading(false);
@@ -87,23 +92,30 @@ export default function VerifyTicketPage() {
   }
 
   const { billet, reservation, excursion, canCheckIn, alreadyScanned, isCancelled } = data;
-  const headerClass = isCancelled
-    ? 'from-red-700 to-rose-800'
-    : alreadyScanned
-      ? 'from-sky-600 to-blue-700'
-      : 'from-emerald-600 to-brand-700';
+  const showRedDuplicate = alreadyScanned && !justValidated;
+  const headerClass = isCancelled || showRedDuplicate
+    ? 'from-red-600 to-rose-700'
+    : 'from-emerald-600 to-brand-700';
 
   const statusTitle = isCancelled
     ? 'Billet annulé'
-    : alreadyScanned
-      ? 'Embarquement déjà validé'
-      : 'Billet authentique & valide';
+    : justValidated
+      ? 'Ticket validé avec succès !'
+      : showRedDuplicate
+        ? 'Ticket déjà scanné'
+        : 'Billet authentique & valide';
 
   const currentUrl = typeof window !== 'undefined' ? window.location.href : code;
 
   return (
     <div className="max-w-lg mx-auto px-4 py-10 space-y-5">
-      <div className="bg-white rounded-3xl border border-slate-200 shadow-xl overflow-hidden">
+      <div className={`bg-white rounded-3xl shadow-xl overflow-hidden ${
+        isCancelled || showRedDuplicate
+          ? 'border-2 border-red-500 ring-4 ring-red-500/20'
+          : justValidated
+            ? 'border-2 border-emerald-500 ring-4 ring-emerald-500/20'
+            : 'border border-slate-200'
+      }`}>
         {/* Bandeau statut */}
         <div className={`bg-gradient-to-br ${headerClass} text-white p-6 text-center space-y-2.5`}>
           <div className="flex items-center justify-center gap-2">
@@ -116,7 +128,7 @@ export default function VerifyTicketPage() {
           <div className="w-14 h-14 rounded-full bg-white/15 flex items-center justify-center mx-auto">
             {isCancelled ? (
               <XCircle className="w-9 h-9 text-white" />
-            ) : alreadyScanned ? (
+            ) : showRedDuplicate ? (
               <AlertTriangle className="w-9 h-9 text-white" />
             ) : (
               <CheckCircle2 className="w-9 h-9 text-white" />
@@ -131,8 +143,8 @@ export default function VerifyTicketPage() {
           </div>
 
           {alreadyScanned && billet.date_scan && (
-            <p className="text-[11px] text-sky-100">
-              Scanné le{' '}
+            <p className={`text-[11px] ${showRedDuplicate ? 'text-red-100 font-semibold' : 'text-emerald-100'}`}>
+              {showRedDuplicate ? 'Déjà scanné le ' : 'Validé le '}
               {new Date(billet.date_scan).toLocaleString('fr-FR', {
                 day: '2-digit', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit'
               })}
@@ -220,6 +232,22 @@ export default function VerifyTicketPage() {
               <QrCode className="w-5 h-5" />
               {checkInLoading ? 'Validation en cours...' : "Valider l'embarquement (Check-in)"}
             </button>
+          )}
+
+          {/* Raccourci direct pour enchaîner sur un autre ticket (Organisateur / Admin) */}
+          {(isAdmin || isOrganizer) && (justValidated || alreadyScanned || isCancelled) && (
+            <Link
+              to={isAdmin ? '/admin?scan=1' : '/organisateur?scan=1'}
+              className={`w-full inline-flex items-center justify-center gap-2 font-black text-sm py-3.5 rounded-2xl shadow-md transition text-white ${
+                showRedDuplicate || isCancelled
+                  ? 'bg-red-600 hover:bg-red-700'
+                  : 'bg-emerald-600 hover:bg-emerald-700'
+              }`}
+            >
+              <QrCode className="w-5 h-5" />
+              <span>Scanner un autre ticket</span>
+              <ArrowRight className="w-4 h-4" />
+            </Link>
           )}
 
           {!isLoggedIn && !isCancelled && (

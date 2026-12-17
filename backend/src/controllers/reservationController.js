@@ -1119,7 +1119,7 @@ const scanTicket = async (req, res) => {
 
     return res.status(200).json({
       code: 'CHECKIN_SUCCESS',
-      message: `Embarquement validé ! ${summary.client_nom} — Participant ${billet.numero_place}/${resv.nb_places}.`,
+      message: `Ticket validé avec succès ! ${summary.client_nom} — Participant ${billet.numero_place}/${resv.nb_places}.`,
       billet: {
         ...summary,
         id: updatedBillet.id,
