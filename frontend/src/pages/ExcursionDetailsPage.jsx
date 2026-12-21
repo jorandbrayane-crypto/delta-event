@@ -19,15 +19,16 @@ import { useAuth } from '../context/AuthContext';
 import MobileMoneyModal from '../components/MobileMoneyModal';
 
 export default function ExcursionDetailsPage() {
-  const { id } = useParams();
+  const { slug } = useParams();
   const navigate = useNavigate();
-  const { user, isLoggedIn, isClient } = useAuth();
+  const { user, isLoggedIn, socket: authSocket } = useAuth();
 
   const [excursion, setExcursion] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [stockFlash, setStockFlash] = useState(false);
   const flashTimerRef = useRef(null);
+  const excursionIdRef = useRef(null);
 
   // Booking & Mobile Money state (SF-13)
   const [nbPlaces, setNbPlaces] = useState(1);
@@ -47,7 +48,8 @@ export default function ExcursionDetailsPage() {
     try {
       setLoading(true);
       setError('');
-      const data = await fetchExcursionById(id);
+      const data = await fetchExcursionById(slug);
+      excursionIdRef.current = data?.id || null;
       setExcursion(data);
     } catch (err) {
       console.error(err);
@@ -59,16 +61,23 @@ export default function ExcursionDetailsPage() {
 
   useEffect(() => {
     loadData();
-  }, [id, user?.id]);
+  }, [slug, user?.id]);
 
   // Synchronisation temps réel des places restantes sur cette excursion
   useEffect(() => {
-    const socket = io(API_ORIGIN || undefined, {
-      transports: ['websocket', 'polling']
-    });
+    const ownSocket = authSocket
+      ? null
+      : io(API_ORIGIN || undefined, {
+          transports: ['websocket', 'polling']
+        });
+    const activeSocket = authSocket || ownSocket;
 
-    socket.on('stock_updated', (payload) => {
-      if (!payload || Number(payload.excursionId) !== Number(id)) return;
+    const handleStockUpdated = (payload) => {
+      if (!payload) return;
+      const matchesSlug = Boolean(payload.excursionSlug && payload.excursionSlug === slug);
+      const matchesId = Boolean(excursionIdRef.current && Number(payload.excursionId) === Number(excursionIdRef.current));
+      if (!matchesSlug && !matchesId) return;
+
       setExcursion((prev) => {
         if (!prev) return prev;
         return {
@@ -82,13 +91,16 @@ export default function ExcursionDetailsPage() {
       setStockFlash(true);
       if (flashTimerRef.current) clearTimeout(flashTimerRef.current);
       flashTimerRef.current = setTimeout(() => setStockFlash(false), 4500);
-    });
+    };
+
+    activeSocket.on('stock_updated', handleStockUpdated);
 
     return () => {
       if (flashTimerRef.current) clearTimeout(flashTimerRef.current);
-      socket.disconnect();
+      activeSocket.off('stock_updated', handleStockUpdated);
+      if (ownSocket) ownSocket.disconnect();
     };
-  }, [id]);
+  }, [slug, authSocket]);
 
   // Ouvrir la modale Mobile Money avant validation de la réservation (SF-13)
   const handleBooking = (e) => {
@@ -109,7 +121,8 @@ export default function ExcursionDetailsPage() {
   const handleMobileMoneyConfirm = async ({ mode_paiement, telephone_paiement }) => {
     try {
       const res = await createReservation({
-        excursion_id: parseInt(id, 10),
+        excursion_id: excursion.id,
+        excursion_slug: excursion.slug,
         nb_places: parseInt(nbPlaces, 10),
         mode_paiement,
         telephone_paiement
@@ -148,8 +161,8 @@ export default function ExcursionDetailsPage() {
       setReviewLoading(true);
       setReviewError('');
       await submitReview({
-        organisateur_id: excursion.organisateur_id,
-        excursion_id: parseInt(id, 10),
+        excursion_id: excursion.id,
+        excursion_slug: excursion.slug,
         note: reviewRating,
         commentaire: reviewComment
       });
@@ -203,15 +216,9 @@ export default function ExcursionDetailsPage() {
   const totalAmount = (excursion.prix || 0) * nbPlaces;
 
   // Vérifier si l'utilisateur connecté possède déjà une réservation active sur cette excursion
-  const existingReservation = isLoggedIn
-    ? excursion.ma_reservation ||
-      excursion.reservations?.find(
-        (r) => Number(r.utilisateur_id) === Number(user?.id) && r.statut !== 'annulée'
-      ) ||
-      null
-    : null;
+  const existingReservation = isLoggedIn ? excursion.ma_reservation || null : null;
   const userHasBooked = Boolean(existingReservation);
-  const userHasReviewed = isLoggedIn && excursion.avis?.some(a => a.utilisateur_id === user?.id);
+  const userHasReviewed = isLoggedIn && Boolean(excursion.deja_note);
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
@@ -479,7 +486,7 @@ export default function ExcursionDetailsPage() {
             </div>
 
             <Link
-              to={`/organisateurs/${excursion.organisateur_id}`}
+              to={`/organisateurs/${encodeURIComponent(excursion.organisateur?.slug || excursion.organisateur_id)}`}
               className="shrink-0 text-xs font-bold bg-slate-100 hover:bg-brand-50 hover:text-brand-700 text-slate-700 px-4 py-2.5 rounded-xl transition"
             >
               Consulter son profil public →

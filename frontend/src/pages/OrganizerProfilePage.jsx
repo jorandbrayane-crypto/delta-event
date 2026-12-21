@@ -5,7 +5,7 @@ import { fetchOrganizerProfile, resolveAssetUrl } from '../services/api';
 import ExcursionCard from '../components/ExcursionCard';
 
 export default function OrganizerProfilePage() {
-  const { id } = useParams();
+  const { slug } = useParams();
   const [organizer, setOrganizer] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -15,7 +15,7 @@ export default function OrganizerProfilePage() {
       try {
         setLoading(true);
         setError('');
-        const data = await fetchOrganizerProfile(id);
+        const data = await fetchOrganizerProfile(slug);
         setOrganizer(data);
       } catch (err) {
         console.error(err);
@@ -26,7 +26,7 @@ export default function OrganizerProfilePage() {
     };
 
     loadProfile();
-  }, [id]);
+  }, [slug]);
 
   if (loading) {
     return (

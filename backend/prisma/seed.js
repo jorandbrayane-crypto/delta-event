@@ -1,5 +1,9 @@
 const { PrismaClient } = require('@prisma/client');
 const bcrypt = require('bcryptjs');
+const {
+  generateUniqueExcursionSlug,
+  generateUniqueOrganisateurSlug
+} = require('../src/utils/slugUtils');
 
 const prisma = new PrismaClient();
 
@@ -77,6 +81,7 @@ async function main() {
   const orga1 = await prisma.organisateur.create({
     data: {
       utilisateur_id: userOrga1.id,
+      slug: await generateUniqueOrganisateurSlug('Nature & Découvertes Aventure', prisma),
       nom_structure: 'Nature & Découvertes Aventure',
       description: 'Guides professionnels certifiés d’écotourisme et d’aventure basés à Libreville. Nous organisons des randonnées mémorables dans les parcs nationaux du Gabon au cœur de la faune et de la flore équatoriale.',
       note_moyenne: 4.8
@@ -101,6 +106,7 @@ async function main() {
   const orga2 = await prisma.organisateur.create({
     data: {
       utilisateur_id: userOrga2.id,
+      slug: await generateUniqueOrganisateurSlug('Évasion & Patrimoine Tours', prisma),
       nom_structure: 'Évasion & Patrimoine Tours',
       description: 'Agence gabonaise passionnée par le patrimoine culturel de Libreville, les escapades côtières vers Pointe-Denis et les pique-niques conviviaux en famille ou entre amis.',
       note_moyenne: 4.9
@@ -112,6 +118,7 @@ async function main() {
   const exc1 = await prisma.excursion.create({
     data: {
       organisateur_id: orga1.id,
+      slug: await generateUniqueExcursionSlug('Randonnée aux Monts de Cristal & Cascades de Tchimbélé', prisma),
       titre: 'Randonnée aux Monts de Cristal & Cascades de Tchimbélé',
       type: 'randonnee',
       description: 'Partez à la découverte du Parc National des Monts de Cristal, joyau botanique du Gabon. Traversez la forêt équatoriale brumeuse, observez des orchidées rares et profitez d’une pause rafraîchissante près des cascades naturelles de Tchimbélé. Guide certifié et collation inclus.',
@@ -139,6 +146,7 @@ async function main() {
   const exc2 = await prisma.excursion.create({
     data: {
       organisateur_id: orga2.id,
+      slug: await generateUniqueExcursionSlug('Visite Culturelle & Patrimoine Historique de Libreville', prisma),
       titre: 'Visite Culturelle & Patrimoine Historique de Libreville',
       type: 'visite',
       description: 'Plongez dans l’histoire fascinante de la capitale gabonaise : visite du Musée National des Arts, Rites et Traditions du Gabon, découverte de l’Église Saint-Michel de Nkembo célèbre pour ses colonnes sculptées, et balade commentée sur le Bord de Mer.',
@@ -166,6 +174,7 @@ async function main() {
   const exc3 = await prisma.excursion.create({
     data: {
       organisateur_id: orga2.id,
+      slug: await generateUniqueExcursionSlug('Pique-nique Écologique & Balade à l’Arboretum Raponda Walker', prisma),
       titre: 'Pique-nique Écologique & Balade à l’Arboretum Raponda Walker',
       type: 'picnic',
       description: 'Une journée de détente absolue au cœur du poumon vert de Libreville, en bordure du Parc National d’Akanda. Marche douce sous les grands okoumés de la forêt de la Mondah et grand pique-nique convivial avec spécialités gabonaises.',
@@ -193,6 +202,7 @@ async function main() {
   const exc4 = await prisma.excursion.create({
     data: {
       organisateur_id: orga1.id,
+      slug: await generateUniqueExcursionSlug('Trek Mangrove & Sentier Côtier du Parc National d’Akanda', prisma),
       titre: 'Trek Mangrove & Sentier Côtier du Parc National d’Akanda',
       type: 'randonnee',
       description: 'Une immersion sportive entre forêt côtière, savanes et mangroves d’Akanda au nord de Libreville. Observation des oiseaux migrateurs, découverte des plantes médicinales traditionnelles gabonaises et panorama exceptionnel sur la baie de la Mondah.',
@@ -220,6 +230,7 @@ async function main() {
   const exc5 = await prisma.excursion.create({
     data: {
       organisateur_id: orga2.id,
+      slug: await generateUniqueExcursionSlug('Escapade Côtière & Pique-nique Sunset à Pointe-Denis', prisma),
       titre: 'Escapade Côtière & Pique-nique Sunset à Pointe-Denis',
       type: 'picnic',
       description: 'Traversée en vedette rapide depuis Port-Môle à travers l’estuaire du Komo jusqu’aux plages de sable blanc de Pointe-Denis (Parc National de Pongara). Grillades de poissons frais, jeux de plage et ambiance acoustique au coucher du soleil.',

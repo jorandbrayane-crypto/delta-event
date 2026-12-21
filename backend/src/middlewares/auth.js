@@ -5,6 +5,33 @@ const { resolveExtension, saveMediaToDbAndDisk } = require('../services/mediaSer
 
 const JWT_SECRET = process.env.JWT_SECRET || 'super_secret_jwt_key_excursions_2026_l3';
 
+const resolveUserFromToken = async (token) => {
+  if (!token || typeof token !== 'string') return null;
+  const decoded = jwt.verify(token, JWT_SECRET);
+  const userId = decoded.userId || decoded.id;
+  if (!userId) return null;
+
+  const user = await prisma.utilisateur.findUnique({
+    where: { id: userId },
+    include: { organisateur: true }
+  });
+
+  if (!user || user.statut === 'suspendu') {
+    return null;
+  }
+
+  return {
+    id: user.id,
+    email: user.email,
+    nom: user.nom,
+    prenom: user.prenom,
+    role: user.role,
+    photo: user.photo,
+    organisateurId: user.organisateur ? user.organisateur.id : null,
+    organisateur: user.organisateur
+  };
+};
+
 // Auth JWT Middleware
 const authMiddleware = async (req, res, next) => {
   try {
@@ -14,28 +41,13 @@ const authMiddleware = async (req, res, next) => {
     }
 
     const token = authHeader.split(' ')[1];
-    const decoded = jwt.verify(token, JWT_SECRET);
+    const resolvedUser = await resolveUserFromToken(token);
 
-    const user = await prisma.utilisateur.findUnique({
-      where: { id: decoded.userId || decoded.id },
-      include: { organisateur: true }
-    });
-
-    if (!user || user.statut === 'suspendu') {
+    if (!resolvedUser) {
       return res.status(401).json({ erreur: 'Utilisateur non trouvé ou compte suspendu' });
     }
 
-    req.user = {
-      id: user.id,
-      email: user.email,
-      nom: user.nom,
-      prenom: user.prenom,
-      role: user.role,
-      photo: user.photo,
-      organisateurId: user.organisateur ? user.organisateur.id : null,
-      organisateur: user.organisateur
-    };
-
+    req.user = resolvedUser;
     next();
   } catch (error) {
     return res.status(401).json({ erreur: 'Session invalide ou expirée, veuillez vous reconnecter' });
@@ -48,22 +60,9 @@ const optionalAuth = async (req, res, next) => {
     const authHeader = req.headers.authorization;
     if (authHeader && authHeader.startsWith('Bearer ')) {
       const token = authHeader.split(' ')[1];
-      const decoded = jwt.verify(token, JWT_SECRET);
-      const user = await prisma.utilisateur.findUnique({
-        where: { id: decoded.userId || decoded.id },
-        include: { organisateur: true }
-      });
-      if (user) {
-        req.user = {
-          id: user.id,
-          email: user.email,
-          nom: user.nom,
-          prenom: user.prenom,
-          role: user.role,
-          photo: user.photo,
-          organisateurId: user.organisateur ? user.organisateur.id : null,
-          organisateur: user.organisateur
-        };
+      const resolvedUser = await resolveUserFromToken(token);
+      if (resolvedUser) {
+        req.user = resolvedUser;
       }
     }
   } catch (err) {
@@ -126,6 +125,7 @@ module.exports = {
   authMiddleware,
   optionalAuth,
   requireRole,
+  resolveUserFromToken,
   upload,
   JWT_SECRET
 };

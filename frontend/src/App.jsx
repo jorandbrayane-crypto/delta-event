@@ -2,6 +2,7 @@ import React, { useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { Bell, X } from 'lucide-react';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { NotificationProvider, useNotifications } from './context/NotificationContext';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import HomePage from './pages/HomePage';
@@ -50,7 +51,7 @@ const ProtectedRoute = ({ children, allowedRole = null }) => {
 
 // Toast de notification temps réel Socket.io (SF-18)
 const LiveNotificationToast = () => {
-  const { liveToast, dismissToast } = useAuth();
+  const { liveToast, dismissToast } = useNotifications();
   if (!liveToast) return null;
 
   return (
@@ -89,21 +90,22 @@ const ScrollToTop = () => {
 export default function App() {
   return (
     <AuthProvider>
-      <BrowserRouter>
-        <ScrollToTop />
-        <div className="min-h-screen flex flex-col bg-slate-50 overflow-x-clip">
-          <Navbar />
-          <main className="flex-1">
-            <Routes>
-              {/* Public routes */}
-              <Route path="/" element={<HomePage />} />
-              <Route path="/excursions" element={<ExcursionsPage />} />
-              <Route path="/a-propos" element={<AboutPage />} />
-              <Route path="/contact" element={<ContactPage />} />
-              <Route path="/conditions-utilisation" element={<TermsPage />} />
-              <Route path="/politique-confidentialite" element={<PrivacyPage />} />
-              <Route path="/excursions/:id" element={<ExcursionDetailsPage />} />
-              <Route path="/organisateurs/:id" element={<OrganizerProfilePage />} />
+      <NotificationProvider>
+        <BrowserRouter>
+          <ScrollToTop />
+          <div className="min-h-screen flex flex-col bg-slate-50 overflow-x-clip">
+            <Navbar />
+            <main className="flex-1">
+              <Routes>
+                {/* Public routes */}
+                <Route path="/" element={<HomePage />} />
+                <Route path="/excursions" element={<ExcursionsPage />} />
+                <Route path="/a-propos" element={<AboutPage />} />
+                <Route path="/contact" element={<ContactPage />} />
+                <Route path="/conditions-utilisation" element={<TermsPage />} />
+                <Route path="/politique-confidentialite" element={<PrivacyPage />} />
+                <Route path="/excursions/:slug" element={<ExcursionDetailsPage />} />
+                <Route path="/organisateurs/:slug" element={<OrganizerProfilePage />} />
               <Route path="/connexion" element={<LoginPage />} />
               <Route path="/inscription" element={<RegisterPage />} />
               <Route path="/verifier-email/:token" element={<VerifyEmailPage />} />
@@ -167,7 +169,8 @@ export default function App() {
           <Footer />
           <LiveNotificationToast />
         </div>
-      </BrowserRouter>
+        </BrowserRouter>
+      </NotificationProvider>
     </AuthProvider>
   );
 }

@@ -1,64 +1,45 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Bell, Check, Clock, Info, CheckCircle2, AlertTriangle } from 'lucide-react';
-import { fetchNotifications, markNotificationRead, markAllNotificationsRead } from '../services/api';
-import { useAuth } from '../context/AuthContext';
+import { Bell, Check, Clock, Info, CheckCircle2, AlertTriangle, RefreshCw } from 'lucide-react';
+import { useNotifications } from '../context/NotificationContext';
 
 export default function NotificationBell() {
-  const { unreadCount, refreshNotifications } = useAuth();
+  const {
+    notifications,
+    unreadCount,
+    loading,
+    syncing,
+    socketConnected,
+    markAsRead,
+    markAllAsRead,
+    resyncNotifications
+  } = useNotifications();
+
   const [open, setOpen] = useState(false);
-  const [notifications, setNotifications] = useState([]);
-  const [loading, setLoading] = useState(false);
   const dropdownRef = useRef(null);
 
-  const loadNotifs = async () => {
-    try {
-      setLoading(true);
-      const data = await fetchNotifications();
-      setNotifications(data.notifications || []);
-    } catch (e) {
-      console.error(e);
-    } finally {
-      setLoading(false);
-    }
-  };
-
+  // Ouvre/ferme le panneau directement depuis l'état centralisé du contexte (0 requête API au clic)
   const handleToggle = () => {
-    if (!open) {
-      loadNotifs();
-    }
-    setOpen(!open);
+    setOpen((prev) => !prev);
   };
 
-  const handleMarkAsRead = async (id) => {
-    try {
-      await markNotificationRead(id);
-      setNotifications(prev => prev.map(n => n.id === id ? { ...n, lu: true } : n));
-      refreshNotifications();
-    } catch (e) {
-      console.error(e);
-    }
-  };
-
-  const handleMarkAll = async () => {
-    try {
-      await markAllNotificationsRead();
-      setNotifications(prev => prev.map(n => ({ ...n, lu: true })));
-      refreshNotifications();
-    } catch (e) {
-      console.error(e);
-    }
-  };
-
-  // Close when clicked outside
+  // Close when clicked outside or Escape
   useEffect(() => {
+    if (!open) return undefined;
     const handleClickOutside = (e) => {
       if (dropdownRef.current && !dropdownRef.current.contains(e.target)) {
         setOpen(false);
       }
     };
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
     document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, []);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [open]);
 
   const getIcon = (type) => {
     switch (type) {
@@ -74,7 +55,10 @@ export default function NotificationBell() {
   return (
     <div className="relative" ref={dropdownRef}>
       <button
+        type="button"
         onClick={handleToggle}
+        aria-label="Notifications"
+        aria-expanded={open}
         className="relative p-2 rounded-full text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors focus:outline-none"
         title="Notifications"
       >
@@ -88,23 +72,43 @@ export default function NotificationBell() {
 
       {open && (
         <div className="fixed left-3 right-3 top-[4.5rem] sm:absolute sm:left-auto sm:right-0 sm:top-auto sm:mt-2 sm:w-96 rounded-2xl bg-white shadow-xl ring-1 ring-slate-900/10 z-50 overflow-hidden">
-          <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3 bg-slate-50">
-            <div className="flex items-center gap-2">
+          <div className="flex items-center justify-between gap-2 border-b border-slate-100 px-4 py-3 bg-slate-50">
+            <div className="flex items-center gap-2 min-w-0">
               <span className="font-semibold text-sm text-slate-800">Notifications</span>
               {unreadCount > 0 && (
-                <span className="bg-emerald-100 text-emerald-800 text-xs px-2 py-0.5 rounded-full font-medium">
+                <span className="bg-emerald-100 text-emerald-800 text-xs px-2 py-0.5 rounded-full font-medium shrink-0">
                   {unreadCount} non lue{unreadCount > 1 ? 's' : ''}
                 </span>
               )}
+              <span
+                title={socketConnected ? 'Synchronisation WebSocket active' : 'Hors ligne'}
+                className={`w-2 h-2 rounded-full shrink-0 ${
+                  socketConnected ? 'bg-emerald-500' : 'bg-slate-300'
+                }`}
+              />
             </div>
-            {notifications.some(n => !n.lu) && (
+
+            <div className="flex items-center gap-2 shrink-0">
+              {notifications.some((n) => !n.lu) && (
+                <button
+                  type="button"
+                  onClick={markAllAsRead}
+                  className="text-xs text-brand-600 hover:text-brand-700 font-medium hover:underline flex items-center gap-1"
+                >
+                  <Check className="w-3 h-3" /> Tout marquer lu
+                </button>
+              )}
               <button
-                onClick={handleMarkAll}
-                className="text-xs text-brand-600 hover:text-brand-700 font-medium hover:underline flex items-center gap-1"
+                type="button"
+                onClick={resyncNotifications}
+                disabled={syncing}
+                title="Resynchroniser les notifications"
+                aria-label="Resynchroniser les notifications"
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200/70 transition disabled:opacity-50"
               >
-                <Check className="w-3 h-3" /> Tout marquer lu
+                <RefreshCw className={`w-3.5 h-3.5 ${syncing ? 'animate-spin' : ''}`} />
               </button>
-            )}
+            </div>
           </div>
 
           <div className="max-h-80 overflow-y-auto divide-y divide-slate-100">
@@ -116,7 +120,7 @@ export default function NotificationBell() {
               notifications.map((notif) => (
                 <div
                   key={notif.id}
-                  onClick={() => !notif.lu && handleMarkAsRead(notif.id)}
+                  onClick={() => !notif.lu && markAsRead(notif.id)}
                   className={`p-3.5 flex gap-3 items-start transition-colors cursor-pointer ${
                     notif.lu ? 'bg-white hover:bg-slate-50' : 'bg-emerald-50/50 hover:bg-emerald-50'
                   }`}
@@ -128,11 +132,16 @@ export default function NotificationBell() {
                     </p>
                     <div className="mt-1 flex items-center gap-1 text-[11px] text-slate-400">
                       <Clock className="w-3 h-3" />
-                      <span>{new Date(notif.created_at).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}</span>
+                      <span>
+                        {new Date(notif.created_at).toLocaleString('fr-FR', {
+                          dateStyle: 'short',
+                          timeStyle: 'short'
+                        })}
+                      </span>
                     </div>
                   </div>
                   {!notif.lu && (
-                    <span className="h-2 w-2 rounded-full bg-brand-500 shrink-0 self-center"></span>
+                    <span className="h-2 w-2 rounded-full bg-brand-500 shrink-0 self-center" />
                   )}
                 </div>
               ))

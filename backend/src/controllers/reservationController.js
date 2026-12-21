@@ -1,7 +1,8 @@
 const crypto = require('crypto');
-const jwt = require('jsonwebtoken');
 const prisma = require('../prisma');
 const { JWT_SECRET } = require('../middlewares/auth');
+const { isOriginAllowed } = require('../config/cors');
+const { isValidPublicSlug } = require('../utils/slugUtils');
 const { sendNotification, emitStockUpdated, emitDashboardUpdated } = require('../services/notificationService');
 const { sendReservationConfirmationEmail } = require('../services/emailService');
 const { generateInvoicePdfBuffer } = require('../services/invoiceService');
@@ -139,14 +140,29 @@ const processMobileMoneyPayment = (rawOperateur, rawTelephone) => {
 // Règle métier : Vérification atomique de la disponibilité en temps réel
 const createReservation = async (req, res) => {
   try {
-    const { excursion_id, nb_places, mode_paiement, telephone_paiement } = req.body;
+    const { excursion_id, excursion_slug, nb_places, mode_paiement, telephone_paiement } = req.body;
     const placesDemandees = parseInt(nb_places, 10);
 
-    if (!excursion_id || !placesDemandees || placesDemandees <= 0) {
+    if ((!excursion_id && !excursion_slug) || !placesDemandees || placesDemandees <= 0) {
       return res.status(400).json({ erreur: 'Nombre de places invalide ou excursion non spécifiée' });
     }
 
-    const excursionId = parseInt(excursion_id, 10);
+    let excursionId = null;
+    if (excursion_slug && isValidPublicSlug(String(excursion_slug))) {
+      const targetExc = await prisma.excursion.findUnique({
+        where: { slug: String(excursion_slug).trim() },
+        select: { id: true }
+      });
+      if (!targetExc) {
+        return res.status(404).json({ erreur: 'Excursion non trouvée ou non disponible' });
+      }
+      excursionId = targetExc.id;
+    } else {
+      excursionId = parseInt(excursion_id, 10);
+      if (isNaN(excursionId)) {
+        return res.status(400).json({ erreur: 'Identifiant d’excursion invalide' });
+      }
+    }
 
     // Contrôle anti-doublon AVANT tout paiement : un même compte ne peut pas réserver deux fois la même excursion active
     const existingActiveReservation = await prisma.reservation.findFirst({
@@ -277,6 +293,7 @@ const createReservation = async (req, res) => {
     // Mise à jour en temps réel du stock (catalogue & fiche) et des tableaux de bord (Admin & Organisateur)
     emitStockUpdated({
       excursionId: resultat.updatedExcursion.id,
+      excursionSlug: resultat.updatedExcursion.slug,
       nb_places_restantes: resultat.updatedExcursion.nb_places_restantes,
       nb_places_total: resultat.updatedExcursion.nb_places_total,
       statut: resultat.updatedExcursion.statut,
@@ -392,6 +409,9 @@ const createReservation = async (req, res) => {
 const payExistingReservation = async (req, res) => {
   try {
     const id = parseInt(req.params.id, 10);
+    if (isNaN(id)) {
+      return res.status(400).json({ erreur: 'Identifiant de réservation invalide.' });
+    }
     const { mode_paiement, telephone_paiement } = req.body;
 
     const reservation = await prisma.reservation.findUnique({
@@ -446,7 +466,7 @@ const payExistingReservation = async (req, res) => {
         excursion: {
           include: {
             organisateur: {
-              select: { id: true, nom_structure: true, note_moyenne: true }
+              select: { id: true, slug: true, nom_structure: true, note_moyenne: true }
             }
           }
         }
@@ -460,6 +480,7 @@ const payExistingReservation = async (req, res) => {
     // Mise à jour temps réel du tableau de bord Admin & Organisateur + stock
     emitStockUpdated({
       excursionId: reservation.excursion_id,
+      excursionSlug: reservation.excursion.slug,
       nb_places_restantes: reservation.excursion.nb_places_restantes,
       nb_places_total: reservation.excursion.nb_places_total,
       statut: reservation.excursion.statut,
@@ -571,7 +592,7 @@ const resendReservationEmail = async (req, res) => {
         excursion: {
           include: {
             organisateur: {
-              select: { id: true, nom_structure: true, note_moyenne: true }
+              select: { id: true, slug: true, nom_structure: true, note_moyenne: true }
             }
           }
         }
@@ -658,7 +679,7 @@ const downloadInvoicePdf = async (req, res) => {
         excursion: {
           include: {
             organisateur: {
-              select: { id: true, nom_structure: true, note_moyenne: true }
+              select: { id: true, slug: true, nom_structure: true, note_moyenne: true }
             }
           }
         }
@@ -718,7 +739,7 @@ const getReservationById = async (req, res) => {
         excursion: {
           include: {
             organisateur: {
-              select: { id: true, nom_structure: true, note_moyenne: true }
+              select: { id: true, slug: true, nom_structure: true, note_moyenne: true }
             }
           }
         }
@@ -753,6 +774,9 @@ const getReservationById = async (req, res) => {
 const cancelReservation = async (req, res) => {
   try {
     const id = parseInt(req.params.id, 10);
+    if (isNaN(id)) {
+      return res.status(400).json({ erreur: 'Identifiant de réservation invalide.' });
+    }
 
     const reservation = await prisma.reservation.findUnique({
       where: { id },
@@ -822,6 +846,7 @@ const cancelReservation = async (req, res) => {
     // Mise à jour temps réel du stock et des tableaux de bord Admin & Organisateur
     emitStockUpdated({
       excursionId: updatedExcursion.id,
+      excursionSlug: updatedExcursion.slug,
       nb_places_restantes: updatedExcursion.nb_places_restantes,
       nb_places_total: updatedExcursion.nb_places_total,
       statut: updatedExcursion.statut,
@@ -883,6 +908,7 @@ const getMyReservations = async (req, res) => {
             organisateur: {
               select: {
                 id: true,
+                slug: true,
                 nom_structure: true,
                 note_moyenne: true
               }
@@ -930,7 +956,10 @@ const getTicketQrImage = async (req, res) => {
     const pngBuffer = await generateTicketQrPngBuffer(billet.code_unique);
     res.setHeader('Content-Type', 'image/png');
     res.setHeader('Cache-Control', 'public, max-age=86400');
-    res.setHeader('Access-Control-Allow-Origin', '*');
+    const reqOrigin = req.headers.origin;
+    if (reqOrigin && isOriginAllowed(reqOrigin)) {
+      res.setHeader('Access-Control-Allow-Origin', reqOrigin);
+    }
     res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
     return res.status(200).send(pngBuffer);
   } catch (error) {
@@ -939,29 +968,8 @@ const getTicketQrImage = async (req, res) => {
   }
 };
 
-// Helper : décodage optionnel du JWT pour savoir si le visiteur qui consulte /verifier-billet/:code est l'organisateur ou l'admin
-const getOptionalUserFromReq = async (req) => {
-  try {
-    const authHeader = req.headers.authorization;
-    if (!authHeader || !authHeader.startsWith('Bearer ')) return null;
-    const token = authHeader.split(' ')[1];
-    const decoded = jwt.verify(token, JWT_SECRET);
-    const user = await prisma.utilisateur.findUnique({
-      where: { id: decoded.id },
-      include: { organisateur: true }
-    });
-    if (!user || user.statut === 'suspendu') return null;
-    return {
-      id: user.id,
-      role: user.role,
-      organisateurId: user.organisateur?.id || null
-    };
-  } catch {
-    return null;
-  }
-};
-
 // SF-31: Consultation / vérification d'un billet individuel via son code unique ou QR code
+// Utilise optionalAuth (req.user) pour débloquer les informations complètes uniquement pour le client propriétaire, l'organisateur ou l'admin
 const verifyTicketByCode = async (req, res) => {
   try {
     const code = extractTicketCode(req.params.code);
@@ -983,7 +991,7 @@ const verifyTicketByCode = async (req, res) => {
             excursion: {
               include: {
                 organisateur: {
-                  select: { id: true, nom_structure: true }
+                  select: { id: true, slug: true, nom_structure: true }
                 }
               }
             }
@@ -1000,7 +1008,7 @@ const verifyTicketByCode = async (req, res) => {
       });
     }
 
-    const viewer = await getOptionalUserFromReq(req);
+    const viewer = req.user || null;
     const resv = billet.reservation;
     const exc = resv.excursion;
     const isAdmin = viewer?.role === 'admin';
@@ -1046,13 +1054,15 @@ const verifyTicketByCode = async (req, res) => {
       },
       excursion: {
         id: exc.id,
+        slug: exc.slug,
         titre: exc.titre,
         lieu: exc.lieu,
         point_rendez_vous: exc.point_rendez_vous,
         date_excursion: exc.date_excursion,
         heure_debut: exc.heure_debut,
         statut: exc.statut,
-        organisateur: exc.organisateur?.nom_structure
+        organisateur: exc.organisateur?.nom_structure,
+        organisateur_slug: exc.organisateur?.slug
       }
     });
   } catch (error) {

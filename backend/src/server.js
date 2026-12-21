@@ -18,21 +18,29 @@ const { initSocketIO } = require('./services/notificationService');
 const { startCronJobs } = require('./services/cronService');
 const { ensureExcursionPracticalDetails } = require('./services/bootstrapService');
 const { getMediaByFilename } = require('./services/mediaService');
+const { corsOptions, socketCorsOptions, isOriginAllowed, getAllowedOrigins } = require('./config/cors');
 
 const app = express();
+app.disable('x-powered-by');
 const server = http.createServer(app);
 
-// Socket.IO configuration
+// Socket.IO configuration avec politique CORS stricte
 const io = new Server(server, {
-  cors: {
-    origin: '*',
-    methods: ['GET', 'POST']
-  }
+  cors: socketCorsOptions
 });
 initSocketIO(io);
 
-// Middlewares
-app.use(cors());
+// En-têtes de sécurité HTTP
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Vary', 'Origin');
+  next();
+});
+
+// Middlewares (CORS limité strictement aux origines autorisées du site)
+app.use(cors(corsOptions));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
@@ -43,7 +51,10 @@ app.get('/uploads/:filename', async (req, res) => {
     if (!media) {
       return res.status(404).json({ erreur: 'Image introuvable' });
     }
-    res.setHeader('Access-Control-Allow-Origin', '*');
+    const reqOrigin = req.headers.origin;
+    if (reqOrigin && isOriginAllowed(reqOrigin)) {
+      res.setHeader('Access-Control-Allow-Origin', reqOrigin);
+    }
     res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
     res.setHeader('Content-Type', media.mimeType);
     res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
@@ -56,7 +67,10 @@ app.get('/uploads/:filename', async (req, res) => {
 
 // Repli statique éventuel pour sous-dossiers /uploads
 app.use('/uploads', (req, res, next) => {
-  res.setHeader('Access-Control-Allow-Origin', '*');
+  const reqOrigin = req.headers.origin;
+  if (reqOrigin && isOriginAllowed(reqOrigin)) {
+    res.setHeader('Access-Control-Allow-Origin', reqOrigin);
+  }
   res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
   next();
 }, express.static(path.join(__dirname, '../uploads')));
@@ -71,8 +85,8 @@ app.use('/api/notifications', notificationRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/contact', contactRoutes);
 
-// SF-12: Profil public organisateur
-app.get('/api/organisateurs/:id', excursionController.getOrganisateurPublicProfile);
+// SF-12: Profil public organisateur (identifié par slug non prévisible)
+app.get('/api/organisateurs/:slug', excursionController.getOrganisateurPublicProfile);
 
 // Route d'état de santé / test
 app.get('/api/health', (req, res) => {
@@ -84,17 +98,21 @@ app.use((req, res, next) => {
   res.status(404).json({ erreur: `Route introuvable : ${req.method} ${req.originalUrl}` });
 });
 
-// Middleware gestion d'erreurs
+// Middleware gestion d'erreurs (inclut le rejet CORS 403 sans exposer Access-Control-Allow-Origin)
 app.use((err, req, res, next) => {
+  if (err && err.code === 'CORS_NOT_ALLOWED') {
+    return res.status(403).json({ erreur: err.message || 'Origine non autorisée par la politique CORS.' });
+  }
   console.error('Erreur API non gérée:', err);
-  res.status(500).json({ erreur: err.message || 'Erreur interne du serveur' });
+  return res.status(err.status || 500).json({ erreur: err.message || 'Erreur interne du serveur' });
 });
 
 const PORT = process.env.PORT || 5000;
 server.listen(PORT, () => {
   console.log(`===============================================`);
   console.log(` Serveur API Excursions démarré sur http://localhost:${PORT}`);
-  console.log(` WebSocket Socket.io prêt`);
+  console.log(` CORS autorisé : ${Array.from(getAllowedOrigins()).join(', ')}`);
+  console.log(` WebSocket Socket.io sécurisé prêt`);
   startCronJobs();
   ensureExcursionPracticalDetails();
   console.log(`===============================================`);

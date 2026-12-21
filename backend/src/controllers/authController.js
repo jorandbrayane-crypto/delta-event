@@ -5,6 +5,7 @@ const prisma = require('../prisma');
 const { JWT_SECRET } = require('../middlewares/auth');
 const { sendNotification } = require('../services/notificationService');
 const { sendVerificationEmail, sendPasswordResetEmail } = require('../services/emailService');
+const { generateUniqueOrganisateurSlug } = require('../utils/slugUtils');
 
 const generateVerificationToken = () => {
   const token = crypto.randomBytes(32).toString('hex');
@@ -120,9 +121,11 @@ const registerOrganisateur = async (req, res) => {
         }
       });
 
+      const organisateurSlug = await generateUniqueOrganisateurSlug(nom_structure.trim(), tx);
       const organisateur = await tx.organisateur.create({
         data: {
           utilisateur_id: user.id,
+          slug: organisateurSlug,
           nom_structure: nom_structure.trim(),
           description: description || '',
           note_moyenne: 5.0

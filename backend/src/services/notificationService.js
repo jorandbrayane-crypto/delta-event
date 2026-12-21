@@ -1,26 +1,77 @@
 const prisma = require('../prisma');
+const { resolveUserFromToken } = require('../middlewares/auth');
 
 let ioInstance = null;
 
+const extractSocketToken = (socket) => {
+  const authToken = socket.handshake?.auth?.token;
+  if (typeof authToken === 'string' && authToken.trim()) {
+    return authToken.replace(/^Bearer\s+/i, '').trim();
+  }
+  const authHeader = socket.handshake?.headers?.authorization;
+  if (typeof authHeader === 'string' && authHeader.startsWith('Bearer ')) {
+    return authHeader.slice(7).trim();
+  }
+  return '';
+};
+
 const initSocketIO = (io) => {
   ioInstance = io;
+
+  // Authentification JWT côté serveur pour toute connexion Socket.io souhaitant accéder aux salons privés
+  io.use(async (socket, next) => {
+    try {
+      const token = extractSocketToken(socket);
+      if (!token) {
+        // Visiteur anonyme : autorisé uniquement pour les événements publics (stock_updated)
+        socket.user = null;
+        return next();
+      }
+
+      const resolvedUser = await resolveUserFromToken(token);
+      if (!resolvedUser) {
+        return next(new Error('AUTH_INVALID'));
+      }
+
+      socket.user = resolvedUser;
+      return next();
+    } catch (err) {
+      return next(new Error('AUTH_INVALID'));
+    }
+  });
+
   io.on('connection', (socket) => {
-    // Abonnement aux notifications personnelles
+    // Inscription automatique et stricte aux salons autorisés pour l'utilisateur authentifié
+    if (socket.user) {
+      socket.join(`user_${socket.user.id}`);
+      if (socket.user.role === 'admin') {
+        socket.join('admin_room');
+      }
+      if (socket.user.organisateurId) {
+        socket.join(`organizer_${socket.user.organisateurId}`);
+      }
+    }
+
+    // Compatibilité contrôlée : un client ne peut jamais rejoindre le salon d'un autre utilisateur ou rôle
     socket.on('join_user_room', (userId) => {
-      if (userId) {
-        socket.join(`user_${userId}`);
+      if (socket.user && Number(userId) === Number(socket.user.id)) {
+        socket.join(`user_${socket.user.id}`);
       }
     });
 
-    // Abonnement temps réel pour le tableau de bord administrateur
     socket.on('join_admin_room', () => {
-      socket.join('admin_room');
+      if (socket.user && socket.user.role === 'admin') {
+        socket.join('admin_room');
+      }
     });
 
-    // Abonnement temps réel pour le tableau de bord organisateur
     socket.on('join_organizer_room', (organisateurId) => {
-      if (organisateurId) {
-        socket.join(`organizer_${organisateurId}`);
+      if (
+        socket.user &&
+        socket.user.organisateurId &&
+        Number(organisateurId) === Number(socket.user.organisateurId)
+      ) {
+        socket.join(`organizer_${socket.user.organisateurId}`);
       }
     });
   });
@@ -29,10 +80,18 @@ const initSocketIO = (io) => {
 /**
  * Diffuse en temps réel la mise à jour du stock d'une excursion à tous les visiteurs connectés
  */
-const emitStockUpdated = ({ excursionId, nb_places_restantes, nb_places_total, statut = 'actif', reason = 'update' }) => {
+const emitStockUpdated = ({
+  excursionId,
+  excursionSlug = null,
+  nb_places_restantes,
+  nb_places_total,
+  statut = 'actif',
+  reason = 'update'
+}) => {
   if (!ioInstance || !excursionId) return;
   ioInstance.emit('stock_updated', {
     excursionId: Number(excursionId),
+    ...(excursionSlug ? { excursionSlug } : {}),
     nb_places_restantes: Number(nb_places_restantes),
     nb_places_total: nb_places_total !== undefined ? Number(nb_places_total) : undefined,
     statut,
@@ -78,9 +137,25 @@ const sendNotification = async ({ userId, message, type = 'info' }) => {
   }
 };
 
+const emitNotificationRead = (userId, notificationId) => {
+  if (!ioInstance || !userId || !notificationId) return;
+  ioInstance.to(`user_${userId}`).emit('notification_read', {
+    id: Number(notificationId)
+  });
+};
+
+const emitAllNotificationsRead = (userId) => {
+  if (!ioInstance || !userId) return;
+  ioInstance.to(`user_${userId}`).emit('notifications_all_read', {
+    timestamp: new Date().toISOString()
+  });
+};
+
 module.exports = {
   initSocketIO,
   sendNotification,
+  emitNotificationRead,
+  emitAllNotificationsRead,
   emitStockUpdated,
   emitDashboardUpdated
 };

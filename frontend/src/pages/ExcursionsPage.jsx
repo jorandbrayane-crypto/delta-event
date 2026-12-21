@@ -6,6 +6,7 @@ import {
   Mountain, Landmark, Trees, ChevronDown, Check, SlidersHorizontal, Radio
 } from 'lucide-react';
 import { API_ORIGIN, fetchExcursions } from '../services/api';
+import { useAuth } from '../context/AuthContext';
 import ExcursionCard from '../components/ExcursionCard';
 
 const ACTIVITY_TYPES = [
@@ -16,6 +17,7 @@ const ACTIVITY_TYPES = [
 ];
 
 export default function ExcursionsPage() {
+  const { socket: authSocket } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const [excursions, setExcursions] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -119,11 +121,14 @@ export default function ExcursionsPage() {
 
   // Synchronisation temps réel du stock (places restantes) via Socket.io
   useEffect(() => {
-    const socket = io(API_ORIGIN || undefined, {
-      transports: ['websocket', 'polling']
-    });
+    const ownSocket = authSocket
+      ? null
+      : io(API_ORIGIN || undefined, {
+          transports: ['websocket', 'polling']
+        });
+    const activeSocket = authSocket || ownSocket;
 
-    socket.on('stock_updated', (payload) => {
+    const handleStockUpdated = (payload) => {
       if (!payload?.excursionId) return;
       if (payload.reason === 'excursion_created') {
         fetchExcursions(filtersRef.current)
@@ -146,12 +151,15 @@ export default function ExcursionsPage() {
           };
         });
       });
-    });
+    };
+
+    activeSocket.on('stock_updated', handleStockUpdated);
 
     return () => {
-      socket.disconnect();
+      activeSocket.off('stock_updated', handleStockUpdated);
+      if (ownSocket) ownSocket.disconnect();
     };
-  }, []);
+  }, [authSocket]);
 
   const handleSearchSubmit = (e) => {
     e.preventDefault();

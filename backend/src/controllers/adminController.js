@@ -2,6 +2,7 @@ const bcrypt = require('bcryptjs');
 const prisma = require('../prisma');
 const { sendNotification, emitStockUpdated, emitDashboardUpdated } = require('../services/notificationService');
 const { sendExcursionCancelledEmail } = require('../services/emailService');
+const { generateUniqueExcursionSlug, generateUniqueOrganisateurSlug } = require('../utils/slugUtils');
 
 const parseBool = (val) => val === true || val === 'true' || val === '1' || val === 1;
 
@@ -187,10 +188,13 @@ const createUser = async (req, res) => {
       });
 
       if (role === 'organisateur') {
+        const structureName = (nom_structure || `${prenom} ${nom} Events`).trim();
+        const organisateurSlug = await generateUniqueOrganisateurSlug(structureName, tx);
         await tx.organisateur.create({
           data: {
             utilisateur_id: user.id,
-            nom_structure: (nom_structure || `${prenom} ${nom} Events`).trim(),
+            slug: organisateurSlug,
+            nom_structure: structureName,
             description: description || '',
             note_moyenne: 5.0
           }
@@ -214,6 +218,9 @@ const createUser = async (req, res) => {
 const toggleUserStatus = async (req, res) => {
   try {
     const id = parseInt(req.params.id, 10);
+    if (isNaN(id)) {
+      return res.status(400).json({ erreur: 'Identifiant utilisateur invalide.' });
+    }
     if (id === req.user.id) {
       return res.status(400).json({ erreur: 'Vous ne pouvez pas suspendre votre propre compte administrateur.' });
     }
@@ -255,6 +262,9 @@ const toggleUserStatus = async (req, res) => {
 const updateUserRole = async (req, res) => {
   try {
     const id = parseInt(req.params.id, 10);
+    if (isNaN(id)) {
+      return res.status(400).json({ erreur: 'Identifiant utilisateur invalide.' });
+    }
     const { role, nom_structure } = req.body;
 
     if (id === req.user.id) {
@@ -281,10 +291,13 @@ const updateUserRole = async (req, res) => {
       });
 
       if (role === 'organisateur' && !user.organisateur) {
+        const structureName = (nom_structure || `${user.prenom} ${user.nom} Excursions`).trim();
+        const organisateurSlug = await generateUniqueOrganisateurSlug(structureName, tx);
         await tx.organisateur.create({
           data: {
             utilisateur_id: id,
-            nom_structure: nom_structure || `${user.prenom} ${user.nom} Excursions`,
+            slug: organisateurSlug,
+            nom_structure: structureName,
             description: '',
             note_moyenne: 5.0
           }
@@ -309,6 +322,9 @@ const updateUserRole = async (req, res) => {
 const verifyUserEmail = async (req, res) => {
   try {
     const id = parseInt(req.params.id, 10);
+    if (isNaN(id)) {
+      return res.status(400).json({ erreur: 'Identifiant utilisateur invalide.' });
+    }
     const user = await prisma.utilisateur.findUnique({ where: { id } });
     if (!user) {
       return res.status(404).json({ erreur: 'Utilisateur introuvable.' });
@@ -341,6 +357,9 @@ const verifyUserEmail = async (req, res) => {
 const deleteUser = async (req, res) => {
   try {
     const id = parseInt(req.params.id, 10);
+    if (isNaN(id)) {
+      return res.status(400).json({ erreur: 'Identifiant utilisateur invalide.' });
+    }
     if (id === req.user.id) {
       return res.status(400).json({ erreur: 'Vous ne pouvez pas supprimer votre propre compte administrateur.' });
     }
@@ -408,8 +427,11 @@ const createExcursion = async (req, res) => {
       photoUrl = `/uploads/${req.file.filename}`;
     }
 
+    const slug = await generateUniqueExcursionSlug(titre);
+
     const excursion = await prisma.excursion.create({
       data: {
+        slug,
         organisateur_id: orgaId,
         titre,
         type: type.toLowerCase(),
@@ -436,6 +458,7 @@ const createExcursion = async (req, res) => {
 
     emitStockUpdated({
       excursionId: excursion.id,
+      excursionSlug: excursion.slug,
       nb_places_restantes: excursion.nb_places_restantes,
       nb_places_total: excursion.nb_places_total,
       statut: excursion.statut,
@@ -462,6 +485,9 @@ const createExcursion = async (req, res) => {
 const updateExcursion = async (req, res) => {
   try {
     const id = parseInt(req.params.id, 10);
+    if (isNaN(id)) {
+      return res.status(400).json({ erreur: 'Identifiant d’excursion invalide.' });
+    }
     const {
       titre,
       type,
@@ -523,6 +549,7 @@ const updateExcursion = async (req, res) => {
 
     emitStockUpdated({
       excursionId: updated.id,
+      excursionSlug: updated.slug,
       nb_places_restantes: updated.nb_places_restantes,
       nb_places_total: updated.nb_places_total,
       statut: updated.statut,
@@ -548,6 +575,9 @@ const updateExcursion = async (req, res) => {
 const cancelExcursion = async (req, res) => {
   try {
     const id = parseInt(req.params.id, 10);
+    if (isNaN(id)) {
+      return res.status(400).json({ erreur: 'Identifiant d’excursion invalide.' });
+    }
     const excursion = await prisma.excursion.findUnique({
       where: { id },
       include: {
@@ -592,6 +622,7 @@ const cancelExcursion = async (req, res) => {
 
     emitStockUpdated({
       excursionId: excursion.id,
+      excursionSlug: excursion.slug,
       nb_places_restantes: excursion.nb_places_restantes,
       nb_places_total: excursion.nb_places_total,
       statut: 'annule',
@@ -614,6 +645,9 @@ const cancelExcursion = async (req, res) => {
 const completeExcursion = async (req, res) => {
   try {
     const id = parseInt(req.params.id, 10);
+    if (isNaN(id)) {
+      return res.status(400).json({ erreur: 'Identifiant d’excursion invalide.' });
+    }
     const excursion = await prisma.excursion.findUnique({
       where: { id },
       include: { reservations: { where: { statut: 'confirmée' } } }
@@ -641,6 +675,7 @@ const completeExcursion = async (req, res) => {
 
     emitStockUpdated({
       excursionId: excursion.id,
+      excursionSlug: excursion.slug,
       nb_places_restantes: excursion.nb_places_restantes,
       nb_places_total: excursion.nb_places_total,
       statut: 'termine',
@@ -663,6 +698,9 @@ const completeExcursion = async (req, res) => {
 const deleteExcursion = async (req, res) => {
   try {
     const id = parseInt(req.params.id, 10);
+    if (isNaN(id)) {
+      return res.status(400).json({ erreur: 'Identifiant d’excursion invalide.' });
+    }
     await prisma.excursion.delete({ where: { id } });
     return res.status(200).json({ message: 'Excursion supprimée définitivement.' });
   } catch (error) {
@@ -675,6 +713,9 @@ const deleteExcursion = async (req, res) => {
 const updateReservationStatus = async (req, res) => {
   try {
     const id = parseInt(req.params.id, 10);
+    if (isNaN(id)) {
+      return res.status(400).json({ erreur: 'Identifiant de réservation invalide.' });
+    }
     const { statut } = req.body;
 
     if (!['confirmée', 'annulée', 'terminée'].includes(statut)) {
@@ -732,6 +773,7 @@ const updateReservationStatus = async (req, res) => {
 
     emitStockUpdated({
       excursionId: updatedExc.id,
+      excursionSlug: updatedExc.slug,
       nb_places_restantes: updatedExc.nb_places_restantes,
       nb_places_total: updatedExc.nb_places_total,
       statut: updatedExc.statut,
@@ -762,6 +804,9 @@ const updateReservationStatus = async (req, res) => {
 const deleteReservation = async (req, res) => {
   try {
     const id = parseInt(req.params.id, 10);
+    if (isNaN(id)) {
+      return res.status(400).json({ erreur: 'Identifiant de réservation invalide.' });
+    }
     const reservation = await prisma.reservation.findUnique({ where: { id } });
     if (!reservation) {
       return res.status(404).json({ erreur: 'Réservation introuvable.' });
@@ -782,6 +827,7 @@ const deleteReservation = async (req, res) => {
     if (updatedExc) {
       emitStockUpdated({
         excursionId: updatedExc.id,
+        excursionSlug: updatedExc.slug,
         nb_places_restantes: updatedExc.nb_places_restantes,
         nb_places_total: updatedExc.nb_places_total,
         statut: updatedExc.statut,
@@ -812,6 +858,9 @@ const deleteReservation = async (req, res) => {
 const deleteAvis = async (req, res) => {
   try {
     const id = parseInt(req.params.id, 10);
+    if (isNaN(id)) {
+      return res.status(400).json({ erreur: 'Identifiant d’avis invalide.' });
+    }
     const avis = await prisma.avis.findUnique({ where: { id } });
     if (!avis) {
       return res.status(404).json({ erreur: 'Avis introuvable.' });

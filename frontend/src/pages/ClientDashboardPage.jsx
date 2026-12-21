@@ -411,7 +411,7 @@ export default function ClientDashboardPage() {
                   ) : null}
 
                   <Link
-                    to={`/excursions/${exc.id}`}
+                    to={`/excursions/${encodeURIComponent(exc.slug || exc.id)}`}
                     className="text-xs font-bold text-slate-700 hover:text-brand-600 bg-slate-100 hover:bg-slate-200 px-3 py-2 rounded-xl transition flex items-center gap-1"
                   >
                     Fiche détaillée <ArrowRight className="w-3.5 h-3.5" />

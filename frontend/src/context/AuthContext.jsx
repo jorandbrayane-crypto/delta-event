@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import { io } from 'socket.io-client';
-import { API_ORIGIN, loginApi, fetchNotifications, getProfileApi } from '../services/api';
+import { API_ORIGIN, loginApi, getProfileApi } from '../services/api';
 
 const AuthContext = createContext(null);
 
@@ -8,13 +8,11 @@ export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
   const [token, setToken] = useState(localStorage.getItem('token') || '');
   const [loading, setLoading] = useState(true);
-  const [unreadCount, setUnreadCount] = useState(0);
-  const [liveToast, setLiveToast] = useState(null);
+  const [socket, setSocket] = useState(null);
   const [socketConnected, setSocketConnected] = useState(false);
   const [lastDashboardEvent, setLastDashboardEvent] = useState(null);
 
   const socketRef = useRef(null);
-  const toastTimerRef = useRef(null);
 
   // Initialize from localStorage & synchronise le profil (dont photo) depuis le serveur
   useEffect(() => {
@@ -58,79 +56,55 @@ export const AuthProvider = ({ children }) => {
     };
   }, []);
 
-  // Refresh notifications count
-  const refreshNotifications = async () => {
-    if (!token) return;
-    try {
-      const data = await fetchNotifications();
-      setUnreadCount(data.unreadCount || 0);
-    } catch (err) {
-      // ignore
-    }
-  };
-
-  // Connexion temps réel Socket.io (SF-18 & SF-30) + fallback polling
+  // Connexion temps réel Socket.io authentifiée par JWT (SF-18 & SF-30)
+  // Les notifications sont gérées sans polling dans NotificationContext via ce socket partagé.
   useEffect(() => {
     if (token && user?.id) {
-      refreshNotifications();
-
-      const socket = io(API_ORIGIN || undefined, {
-        transports: ['websocket', 'polling']
+      const nextSocket = io(API_ORIGIN || undefined, {
+        transports: ['websocket', 'polling'],
+        auth: { token }
       });
-      socketRef.current = socket;
+      socketRef.current = nextSocket;
+      setSocket(nextSocket);
 
-      socket.on('connect', () => {
+      nextSocket.on('connect', () => {
         setSocketConnected(true);
-        socket.emit('join_user_room', user.id);
-        if (user.role === 'admin') {
-          socket.emit('join_admin_room');
-        }
-        if (user.organisateur?.id) {
-          socket.emit('join_organizer_room', user.organisateur.id);
-        }
       });
 
-      socket.on('disconnect', () => {
+      nextSocket.on('disconnect', () => {
         setSocketConnected(false);
       });
 
-      socket.on('new_notification', (notification) => {
-        setUnreadCount((prev) => prev + 1);
-        setLiveToast(notification);
-        if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
-        toastTimerRef.current = setTimeout(() => {
-          setLiveToast(null);
-        }, 6000);
+      nextSocket.on('connect_error', (err) => {
+        setSocketConnected(false);
+        if (err?.message === 'AUTH_INVALID') {
+          localStorage.removeItem('token');
+          localStorage.removeItem('user');
+          setToken('');
+          setUser(null);
+        }
       });
 
-      socket.on('dashboard_updated', (eventData) => {
+      nextSocket.on('dashboard_updated', (eventData) => {
         setLastDashboardEvent({
           ...eventData,
           _receivedAt: Date.now()
         });
       });
 
-      const interval = setInterval(refreshNotifications, 30000);
-
       return () => {
-        clearInterval(interval);
-        if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
         setSocketConnected(false);
-        socket.disconnect();
+        nextSocket.disconnect();
         socketRef.current = null;
+        setSocket(null);
       };
-    } else {
-      setUnreadCount(0);
-      setLiveToast(null);
-      setSocketConnected(false);
-      setLastDashboardEvent(null);
     }
-  }, [token, user?.id, user?.role, user?.organisateur?.id]);
 
-  const dismissToast = () => {
-    setLiveToast(null);
-    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
-  };
+    setSocket(null);
+    setSocketConnected(false);
+    setLastDashboardEvent(null);
+    return undefined;
+  }, [token, user?.id, user?.role, user?.organisateur?.id]);
 
   const login = async (email, password) => {
     const data = await loginApi({ email, mot_de_passe: password });
@@ -146,8 +120,7 @@ export const AuthProvider = ({ children }) => {
     localStorage.removeItem('user');
     setToken('');
     setUser(null);
-    setUnreadCount(0);
-    setLiveToast(null);
+    setLastDashboardEvent(null);
   };
 
   const updateUser = (updatedUser) => {
@@ -166,12 +139,9 @@ export const AuthProvider = ({ children }) => {
         isOrganizer: user?.role === 'organisateur',
         isClient: user?.role === 'utilisateur',
         loading,
-        unreadCount,
-        liveToast,
+        socket,
         socketConnected,
         lastDashboardEvent,
-        dismissToast,
-        refreshNotifications,
         login,
         logout,
         updateUser

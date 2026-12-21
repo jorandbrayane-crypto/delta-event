@@ -1,5 +1,9 @@
 const prisma = require('../prisma');
 const { ensureBilletsForReservation } = require('./ticketService');
+const {
+  generateUniqueExcursionSlug,
+  generateUniqueOrganisateurSlug
+} = require('../utils/slugUtils');
 
 // Migration automatique & non destructive des 5 excursions par défaut vers Libreville / GABON
 const GABON_EXCURSIONS_MIGRATION = [
@@ -204,9 +208,47 @@ const ensureExcursionPracticalDetails = async () => {
     for (const resv of existingReservations) {
       await ensureBilletsForReservation(resv);
     }
+
+    // 6. Génération idempotente des slugs lisibles aléatoires pour tous les organisateurs et excursions
+    await ensureResourceSlugs();
   } catch (err) {
     console.warn('[BOOTSTRAP] Impossible de vérifier la localisation Gabon / détails pratiques :', err.message);
   }
 };
 
-module.exports = { ensureExcursionPracticalDetails };
+/**
+ * Assure que chaque organisateur et chaque excursion possède un slug public unique non prévisible.
+ */
+const ensureResourceSlugs = async () => {
+  const organisateursSansSlug = await prisma.organisateur.findMany({
+    where: {
+      OR: [{ slug: null }, { slug: '' }]
+    },
+    select: { id: true, nom_structure: true }
+  });
+
+  for (const orga of organisateursSansSlug) {
+    const slug = await generateUniqueOrganisateurSlug(orga.nom_structure);
+    await prisma.organisateur.update({
+      where: { id: orga.id },
+      data: { slug }
+    });
+  }
+
+  const excursionsSansSlug = await prisma.excursion.findMany({
+    where: {
+      OR: [{ slug: null }, { slug: '' }]
+    },
+    select: { id: true, titre: true }
+  });
+
+  for (const exc of excursionsSansSlug) {
+    const slug = await generateUniqueExcursionSlug(exc.titre);
+    await prisma.excursion.update({
+      where: { id: exc.id },
+      data: { slug }
+    });
+  }
+};
+
+module.exports = { ensureExcursionPracticalDetails, ensureResourceSlugs };

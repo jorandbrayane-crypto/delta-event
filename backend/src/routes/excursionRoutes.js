@@ -9,6 +9,7 @@ router.get('/recherche', excursionController.rechercheExcursions);
 router.get('/', excursionController.rechercheExcursions);
 
 // SF-11 (optionalAuth permet de renvoyer la réservation existante de l'utilisateur connecté)
-router.get('/:id', optionalAuth, excursionController.getExcursionById);
+// Accès public uniquement par slug lisible aléatoire (empêche l'énumération séquentielle /1, /2, /3)
+router.get('/:slug', optionalAuth, excursionController.getExcursionById);
 
 module.exports = router;

@@ -94,7 +94,7 @@ export default function ExcursionCard({ excursion }) {
   const fallbackPhoto = getExcursionFallbackPhoto(excursion.type);
   const photoSrc = resolveAssetUrl(excursion.photo) || fallbackPhoto;
 
-  const excursionHref = `/excursions/${excursion.id || excursion.excursion_id}`;
+  const excursionHref = `/excursions/${encodeURIComponent(excursion.slug || excursion.id || excursion.excursion_id)}`;
 
   return (
     <Link

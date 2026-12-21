@@ -1,6 +1,8 @@
 const prisma = require('../prisma');
 const { sendNotification, emitStockUpdated, emitDashboardUpdated } = require('../services/notificationService');
 const { sendExcursionCancelledEmail, sendExcursionReminderEmail } = require('../services/emailService');
+const { isValidPublicSlug, generateUniqueExcursionSlug } = require('../utils/slugUtils');
+const { ensureResourceSlugs } = require('../services/bootstrapService');
 
 const parseBool = (val) => val === true || val === 'true' || val === '1' || val === 1;
 
@@ -42,24 +44,32 @@ const rechercheExcursions = async (req, res) => {
       }
     }
 
-    const excursions = await prisma.excursion.findMany({
-      where: whereClause,
-      include: {
-        organisateur: {
-          include: {
-            utilisateur: {
-              select: { nom: true, prenom: true, photo: true }
+    const findExcursions = () =>
+      prisma.excursion.findMany({
+        where: whereClause,
+        include: {
+          organisateur: {
+            include: {
+              utilisateur: {
+                select: { nom: true, prenom: true, photo: true }
+              }
             }
+          },
+          avis: {
+            select: { note: true }
           }
         },
-        avis: {
-          select: { note: true }
+        orderBy: {
+          date_excursion: 'asc'
         }
-      },
-      orderBy: {
-        date_excursion: 'asc'
-      }
-    });
+      });
+
+    let excursions = await findExcursions();
+
+    if (excursions.some((exc) => !exc.slug || !exc.organisateur?.slug)) {
+      await ensureResourceSlugs();
+      excursions = await findExcursions();
+    }
 
     // Formater la réponse pour coller au contrat d'interface SF-10
     const resultats = excursions.map((exc) => {
@@ -70,6 +80,7 @@ const rechercheExcursions = async (req, res) => {
       return {
         excursion_id: exc.id,
         id: exc.id,
+        slug: exc.slug,
         titre: exc.titre,
         type: exc.type,
         description: exc.description,
@@ -91,6 +102,7 @@ const rechercheExcursions = async (req, res) => {
         conditions_annulation: exc.conditions_annulation,
         organisateur: exc.organisateur.nom_structure || `${exc.organisateur.utilisateur.prenom} ${exc.organisateur.utilisateur.nom}`,
         organisateur_id: exc.organisateur_id,
+        organisateur_slug: exc.organisateur.slug,
         note_moyenne: parseFloat(avgAvis)
       };
     });
@@ -102,34 +114,36 @@ const rechercheExcursions = async (req, res) => {
   }
 };
 
-// SF-11: Consultation des détails d'une excursion (Public)
+// SF-11: Consultation des détails d'une excursion (Public — uniquement par slug non prévisible)
 const getExcursionById = async (req, res) => {
   try {
-    const id = parseInt(req.params.id, 10);
-    if (isNaN(id)) {
-      return res.status(400).json({ erreur: 'Identifiant invalide' });
+    const slug = String(req.params.slug || req.params.id || '').trim();
+    if (!isValidPublicSlug(slug)) {
+      return res.status(404).json({ erreur: 'Excursion non trouvée' });
     }
 
     const excursion = await prisma.excursion.findUnique({
-      where: { id },
+      where: { slug },
       include: {
         organisateur: {
           include: {
             utilisateur: {
-              select: { nom: true, prenom: true, telephone: true, photo: true }
+              select: { nom: true, prenom: true, photo: true }
             }
           }
         },
         avis: {
-          include: {
+          select: {
+            id: true,
+            utilisateur_id: true,
+            note: true,
+            commentaire: true,
+            created_at: true,
             utilisateur: {
               select: { nom: true, prenom: true, photo: true }
             }
           },
           orderBy: { created_at: 'desc' }
-        },
-        reservations: {
-          select: { id: true, nb_places: true, statut: true, utilisateur_id: true }
         }
       }
     });
@@ -138,13 +152,13 @@ const getExcursionById = async (req, res) => {
       return res.status(404).json({ erreur: 'Excursion non trouvée' });
     }
 
-    // Si l'utilisateur est connecté, récupérer sa réservation active éventuelle sur cette excursion
+    // Si l'utilisateur est connecté, récupérer uniquement SA propre réservation active éventuelle
     let maReservation = null;
     if (req.user?.id) {
       maReservation = await prisma.reservation.findFirst({
         where: {
           utilisateur_id: req.user.id,
-          excursion_id: id,
+          excursion_id: excursion.id,
           statut: { not: 'annulée' }
         },
         include: {
@@ -157,8 +171,13 @@ const getExcursionById = async (req, res) => {
       });
     }
 
+    const dejaNote = Boolean(req.user?.id && excursion.avis.some((a) => a.utilisateur_id === req.user.id));
+    const publicAvis = excursion.avis.map(({ utilisateur_id, ...rest }) => rest);
+
     return res.status(200).json({
       ...excursion,
+      avis: publicAvis,
+      deja_note: dejaNote,
       ma_reservation: maReservation
     });
   } catch (error) {
@@ -215,8 +234,11 @@ const createExcursion = async (req, res) => {
       photoUrl = `/uploads/${req.file.filename}`;
     }
 
+    const slug = await generateUniqueExcursionSlug(titre);
+
     const excursion = await prisma.excursion.create({
       data: {
+        slug,
         organisateur_id: req.user.organisateurId,
         titre,
         type: type.toLowerCase(),
@@ -243,6 +265,7 @@ const createExcursion = async (req, res) => {
 
     emitStockUpdated({
       excursionId: excursion.id,
+      excursionSlug: excursion.slug,
       nb_places_restantes: excursion.nb_places_restantes,
       nb_places_total: excursion.nb_places_total,
       statut: excursion.statut,
@@ -270,6 +293,9 @@ const createExcursion = async (req, res) => {
 const updateExcursion = async (req, res) => {
   try {
     const id = parseInt(req.params.id, 10);
+    if (isNaN(id)) {
+      return res.status(400).json({ erreur: 'Identifiant d’excursion invalide' });
+    }
     const {
       titre,
       description,
@@ -343,6 +369,7 @@ const updateExcursion = async (req, res) => {
 
     emitStockUpdated({
       excursionId: updated.id,
+      excursionSlug: updated.slug,
       nb_places_restantes: updated.nb_places_restantes,
       nb_places_total: updated.nb_places_total,
       statut: updated.statut,
@@ -369,6 +396,9 @@ const updateExcursion = async (req, res) => {
 const cancelExcursion = async (req, res) => {
   try {
     const id = parseInt(req.params.id, 10);
+    if (isNaN(id)) {
+      return res.status(400).json({ erreur: 'Identifiant d’excursion invalide' });
+    }
 
     const excursion = await prisma.excursion.findUnique({
       where: { id },
@@ -423,6 +453,7 @@ const cancelExcursion = async (req, res) => {
 
     emitStockUpdated({
       excursionId: excursion.id,
+      excursionSlug: excursion.slug,
       nb_places_restantes: excursion.nb_places_restantes,
       nb_places_total: excursion.nb_places_total,
       statut: 'annule',
@@ -447,6 +478,9 @@ const cancelExcursion = async (req, res) => {
 const completeExcursion = async (req, res) => {
   try {
     const id = parseInt(req.params.id, 10);
+    if (isNaN(id)) {
+      return res.status(400).json({ erreur: 'Identifiant d’excursion invalide' });
+    }
 
     const excursion = await prisma.excursion.findUnique({
       where: { id },
@@ -457,8 +491,12 @@ const completeExcursion = async (req, res) => {
       }
     });
 
-    if (!excursion || excursion.organisateur_id !== req.user.organisateurId) {
-      return res.status(404).json({ erreur: 'Excursion introuvable ou non autorisée' });
+    if (!excursion) {
+      return res.status(404).json({ erreur: 'Excursion introuvable' });
+    }
+
+    if (excursion.organisateur_id !== req.user.organisateurId) {
+      return res.status(403).json({ erreur: 'Non autorisé à clôturer cette excursion' });
     }
 
     if (excursion.statut !== 'actif') {
@@ -486,6 +524,7 @@ const completeExcursion = async (req, res) => {
 
     emitStockUpdated({
       excursionId: excursion.id,
+      excursionSlug: excursion.slug,
       nb_places_restantes: excursion.nb_places_restantes,
       nb_places_total: excursion.nb_places_total,
       statut: 'termine',
@@ -510,6 +549,9 @@ const completeExcursion = async (req, res) => {
 const sendExcursionReminder = async (req, res) => {
   try {
     const id = parseInt(req.params.id, 10);
+    if (isNaN(id)) {
+      return res.status(400).json({ erreur: 'Identifiant d’excursion invalide' });
+    }
 
     const excursion = await prisma.excursion.findUnique({
       where: { id },
@@ -521,8 +563,12 @@ const sendExcursionReminder = async (req, res) => {
       }
     });
 
-    if (!excursion || excursion.organisateur_id !== req.user.organisateurId) {
-      return res.status(404).json({ erreur: 'Excursion introuvable ou non autorisée' });
+    if (!excursion) {
+      return res.status(404).json({ erreur: 'Excursion introuvable' });
+    }
+
+    if (excursion.organisateur_id !== req.user.organisateurId) {
+      return res.status(403).json({ erreur: 'Non autorisé à envoyer des rappels pour cette excursion' });
     }
 
     if (excursion.reservations.length === 0) {
@@ -626,31 +672,35 @@ const getOrganisateurDashboard = async (req, res) => {
   }
 };
 
-// SF-12: Consultation du profil public d'un organisateur
+// SF-12: Consultation du profil public d'un organisateur (uniquement par slug non prévisible)
 const getOrganisateurPublicProfile = async (req, res) => {
   try {
-    const id = parseInt(req.params.id, 10);
-    if (isNaN(id)) {
-      return res.status(400).json({ erreur: 'Identifiant organisateur invalide' });
+    const slug = String(req.params.slug || req.params.id || '').trim();
+    if (!isValidPublicSlug(slug)) {
+      return res.status(404).json({ erreur: 'Organisateur non trouvé' });
     }
 
     const organisateur = await prisma.organisateur.findUnique({
-      where: { id },
+      where: { slug },
       include: {
         utilisateur: {
-          select: { nom: true, prenom: true, photo: true, telephone: true, email: true }
+          select: { nom: true, prenom: true, photo: true, telephone: true }
         },
         excursions: {
           where: { statut: 'actif' },
           orderBy: { date_excursion: 'asc' }
         },
         avis: {
-          include: {
+          select: {
+            id: true,
+            note: true,
+            commentaire: true,
+            created_at: true,
             utilisateur: {
               select: { nom: true, prenom: true, photo: true }
             },
             excursion: {
-              select: { titre: true }
+              select: { titre: true, slug: true }
             }
           },
           orderBy: { created_at: 'desc' }
@@ -670,6 +720,7 @@ const getOrganisateurPublicProfile = async (req, res) => {
 
     return res.status(200).json({
       id: organisateur.id,
+      slug: organisateur.slug,
       nom_structure: organisateur.nom_structure,
       description: organisateur.description,
       note_moyenne: parseFloat(noteMoyenne),

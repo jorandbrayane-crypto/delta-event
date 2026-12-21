@@ -713,7 +713,7 @@ const sendExcursionReminderEmail = async ({ to, prenom, excursion, nbPlaces }) =
   const dateStr = new Date(excursion.date_excursion).toLocaleDateString('fr-FR', {
     weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'
   });
-  const detailUrl = `${getFrontendUrl()}/excursions/${excursion.id}`;
+  const detailUrl = `${getFrontendUrl()}/excursions/${excursion.slug || excursion.id}`;
 
   const bodyHtml = `
     <h2 style="margin:0 0 12px;font-size:20px;color:#0f172a;">Rappel J-1 : votre sortie a lieu demain</h2>

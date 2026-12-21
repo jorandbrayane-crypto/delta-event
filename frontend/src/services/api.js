@@ -63,7 +63,7 @@ export const fetchExcursions = (filters = {}) => {
   return apiFetch(`/excursions/recherche?${query.toString()}`);
 };
 
-export const fetchExcursionById = (id) => apiFetch(`/excursions/${id}`);
+export const fetchExcursionById = (slug) => apiFetch(`/excursions/${encodeURIComponent(slug)}`);
 
 export const createExcursion = (data) => {
   if (data instanceof FormData) {
@@ -104,7 +104,7 @@ export const sendExcursionReminderApi = (id) => {
 };
 
 export const fetchOrganizerDashboard = () => apiFetch('/organisateur/dashboard');
-export const fetchOrganizerProfile = (id) => apiFetch(`/organisateurs/${id}`);
+export const fetchOrganizerProfile = (slug) => apiFetch(`/organisateurs/${encodeURIComponent(slug)}`);
 
 // Reservation APIs
 export const createReservation = (data) => {
@@ -174,7 +174,7 @@ export const submitReview = (data) => {
   });
 };
 
-export const fetchReviewsByExcursion = (id) => apiFetch(`/avis/excursion/${id}`);
+export const fetchReviewsByExcursion = (slug) => apiFetch(`/avis/excursion/${encodeURIComponent(slug)}`);
 
 // Notification APIs
 export const fetchNotifications = () => apiFetch('/notifications');

@@ -37,6 +37,7 @@ model Utilisateur {
 
 model Organisateur {
   id             Int          @id @default(autoincrement())
+  slug           String?      @unique @db.VarChar(180)
   utilisateur_id  Int          @unique
   nom_structure  String       @db.VarChar(150)
   description    String?      @db.Text
@@ -51,6 +52,7 @@ model Organisateur {
 
 model Excursion {
   id                  Int           @id @default(autoincrement())
+  slug                String?       @unique @db.VarChar(220)
   organisateur_id     Int
   titre               String        @db.VarChar(200)
   type                String        @db.VarChar(50) // "randonnee", "visite", "picnic"
