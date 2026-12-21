@@ -9,6 +9,34 @@ import { resolveAssetUrl } from '../services/api';
 import NotificationBell from './NotificationBell';
 import DeltaLogo from './DeltaLogo';
 
+function HeaderAvatar({ user, sizeClass = 'w-8 h-8', textClass = 'text-xs' }) {
+  const [imgFailed, setImgFailed] = useState(false);
+  const photoUrl = resolveAssetUrl(user?.photo);
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [photoUrl]);
+
+  const initial = (user?.prenom?.[0] || user?.nom?.[0] || 'U').toUpperCase();
+
+  return (
+    <div
+      className={`${sizeClass} rounded-full bg-brand-100 text-brand-700 flex items-center justify-center font-extrabold ${textClass} overflow-hidden shrink-0 ring-2 ring-white shadow-xs`}
+    >
+      {photoUrl && !imgFailed ? (
+        <img
+          src={photoUrl}
+          alt={user?.prenom ? `Photo de ${user.prenom}` : 'Photo de profil'}
+          onError={() => setImgFailed(true)}
+          className="w-full h-full object-cover"
+        />
+      ) : (
+        <span className="select-none">{initial}</span>
+      )}
+    </div>
+  );
+}
+
 export default function Navbar() {
   const { user, isLoggedIn, isAdmin, isOrganizer, isClient, logout } = useAuth();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -59,9 +87,24 @@ export default function Navbar() {
             <DeltaLogo size="md" />
           </Link>
 
-          {/* Droite : Cloche temps réel (si connecté) + Bouton Menu 3 barres (≡) desktop & mobile */}
-          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+          {/* Droite : Cloche temps réel + Photo de profil (si connecté) + Bouton Menu 3 barres desktop & mobile */}
+          <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
             {isLoggedIn && <NotificationBell />}
+
+            {isLoggedIn && user && (
+              <Link
+                to="/profil"
+                onClick={() => setMenuOpen(false)}
+                title={`${user.prenom || ''} ${user.nom || ''} — Mon profil`.trim()}
+                aria-label="Mon profil"
+                className="inline-flex items-center gap-2 p-1 md:pr-3 rounded-full bg-slate-50 hover:bg-slate-100 border border-slate-200/90 transition shrink-0"
+              >
+                <HeaderAvatar user={user} sizeClass="w-8 h-8" textClass="text-xs" />
+                <span className="hidden md:inline text-xs font-bold text-slate-800 max-w-[110px] truncate">
+                  {user.prenom || 'Profil'}
+                </span>
+              </Link>
+            )}
 
             <button
               type="button"
@@ -102,13 +145,7 @@ export default function Navbar() {
                 onClick={() => setMenuOpen(false)}
                 className="flex items-center gap-3 p-3 rounded-2xl bg-slate-50 hover:bg-slate-100 border border-slate-200/80 transition"
               >
-                <div className="w-10 h-10 rounded-full bg-brand-100 text-brand-700 flex items-center justify-center font-extrabold text-sm overflow-hidden shrink-0">
-                  {user.photo ? (
-                    <img src={resolveAssetUrl(user.photo)} alt={user.prenom} className="w-full h-full object-cover" />
-                  ) : (
-                    user.prenom?.[0] || 'U'
-                  )}
-                </div>
+                <HeaderAvatar user={user} sizeClass="w-10 h-10" textClass="text-sm" />
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-extrabold text-slate-900 truncate">
                     {user.prenom} {user.nom}

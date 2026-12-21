@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import { io } from 'socket.io-client';
-import { API_ORIGIN, loginApi, fetchNotifications } from '../services/api';
+import { API_ORIGIN, loginApi, fetchNotifications, getProfileApi } from '../services/api';
 
 const AuthContext = createContext(null);
 
@@ -16,20 +16,46 @@ export const AuthProvider = ({ children }) => {
   const socketRef = useRef(null);
   const toastTimerRef = useRef(null);
 
-  // Initialize from localStorage
+  // Initialize from localStorage & synchronise le profil (dont photo) depuis le serveur
   useEffect(() => {
-    try {
-      const storedUser = localStorage.getItem('user');
-      const storedToken = localStorage.getItem('token');
-      if (storedUser && storedToken) {
-        setUser(JSON.parse(storedUser));
-        setToken(storedToken);
+    let active = true;
+    const initSession = async () => {
+      try {
+        const storedUser = localStorage.getItem('user');
+        const storedToken = localStorage.getItem('token');
+        if (storedUser && storedToken) {
+          setUser(JSON.parse(storedUser));
+          setToken(storedToken);
+          setLoading(false);
+
+          // Rafraîchit discrètement le profil (photo, nom, rôle, organisateur) depuis l'API
+          try {
+            const freshProfile = await getProfileApi();
+            if (active && freshProfile && freshProfile.id) {
+              setUser(freshProfile);
+              localStorage.setItem('user', JSON.stringify(freshProfile));
+            }
+          } catch (profileErr) {
+            if (active && profileErr?.status === 401) {
+              localStorage.removeItem('token');
+              localStorage.removeItem('user');
+              setToken('');
+              setUser(null);
+            }
+          }
+          return;
+        }
+      } catch (e) {
+        console.error('Erreur lecture localStorage', e);
+      } finally {
+        if (active) setLoading(false);
       }
-    } catch (e) {
-      console.error('Erreur lecture localStorage', e);
-    } finally {
-      setLoading(false);
-    }
+    };
+
+    initSession();
+    return () => {
+      active = false;
+    };
   }, []);
 
   // Refresh notifications count

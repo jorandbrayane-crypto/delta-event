@@ -23,6 +23,7 @@ export default function ProfilePage() {
   const [photoFile, setPhotoFile] = useState(null);       // Fichier brut sélectionné
   const [photoPreview, setPhotoPreview] = useState('');   // URL de prévisualisation locale (blob)
   const [currentPhoto, setCurrentPhoto] = useState('');   // URL/chemin enregistré côté serveur
+  const [avatarError, setAvatarError] = useState(false);
 
   // --- UI states ---
   const [showPassword, setShowPassword] = useState(false);
@@ -48,6 +49,10 @@ export default function ProfilePage() {
           description: data.organisateur?.description || ''
         });
         setCurrentPhoto(data.photo || '');
+        setAvatarError(false);
+        if (data && data.id) {
+          updateUser(data);
+        }
       } catch (err) {
         // Si erreur, utilise les données du contexte local
         if (user) {
@@ -86,6 +91,7 @@ export default function ProfilePage() {
     }
 
     setError('');
+    setAvatarError(false);
     setPhotoFile(file);
 
     // Créer une URL de prévisualisation locale
@@ -150,6 +156,7 @@ export default function ProfilePage() {
       // Mettre à jour le contexte utilisateur
       updateUser(res.user);
       setCurrentPhoto(res.user.photo || '');
+      setAvatarError(false);
 
       // Nettoyage de la preview blob
       if (photoPreview) URL.revokeObjectURL(photoPreview);
@@ -196,10 +203,11 @@ export default function ProfilePage() {
               {/* Avatar + bouton caméra */}
               <div className="relative shrink-0 group">
                 <div className="w-28 h-28 rounded-2xl bg-brand-100 ring-4 ring-white shadow-xl overflow-hidden flex items-center justify-center">
-                  {avatarSrc ? (
+                  {avatarSrc && !avatarError ? (
                     <img
                       src={getPhotoUrl(avatarSrc)}
                       alt="Photo de profil"
+                      onError={() => setAvatarError(true)}
                       className="w-full h-full object-cover"
                     />
                   ) : (

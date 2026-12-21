@@ -8,6 +8,8 @@ import HomePage from './pages/HomePage';
 import ExcursionsPage from './pages/ExcursionsPage';
 import AboutPage from './pages/AboutPage';
 import ContactPage from './pages/ContactPage';
+import TermsPage from './pages/TermsPage';
+import PrivacyPage from './pages/PrivacyPage';
 import ExcursionDetailsPage from './pages/ExcursionDetailsPage';
 import OrganizerProfilePage from './pages/OrganizerProfilePage';
 import ClientDashboardPage from './pages/ClientDashboardPage';
@@ -98,6 +100,8 @@ export default function App() {
               <Route path="/excursions" element={<ExcursionsPage />} />
               <Route path="/a-propos" element={<AboutPage />} />
               <Route path="/contact" element={<ContactPage />} />
+              <Route path="/conditions-utilisation" element={<TermsPage />} />
+              <Route path="/politique-confidentialite" element={<PrivacyPage />} />
               <Route path="/excursions/:id" element={<ExcursionDetailsPage />} />
               <Route path="/organisateurs/:id" element={<OrganizerProfilePage />} />
               <Route path="/connexion" element={<LoginPage />} />
