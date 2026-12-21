@@ -148,6 +148,30 @@ const createReservation = async (req, res) => {
 
     const excursionId = parseInt(excursion_id, 10);
 
+    // Contrôle anti-doublon AVANT tout paiement : un même compte ne peut pas réserver deux fois la même excursion active
+    const existingActiveReservation = await prisma.reservation.findFirst({
+      where: {
+        utilisateur_id: req.user.id,
+        excursion_id: excursionId,
+        statut: { not: 'annulée' }
+      },
+      include: {
+        billets: {
+          select: { id: true, numero_place: true, code_unique: true, statut: true },
+          orderBy: { numero_place: 'asc' }
+        }
+      },
+      orderBy: { created_at: 'desc' }
+    });
+
+    if (existingActiveReservation) {
+      return res.status(409).json({
+        code: 'ALREADY_BOOKED',
+        erreur: `Vous avez déjà une réservation confirmée (#${existingActiveReservation.id}) pour cette excursion.`,
+        reservation: existingActiveReservation
+      });
+    }
+
     // Si paiement Mobile Money fourni, valider la transaction AVANT de bloquer les places
     let paymentInfo = null;
     if (mode_paiement || telephone_paiement) {
@@ -175,6 +199,28 @@ const createReservation = async (req, res) => {
 
       if (!excursion || excursion.statut !== 'actif') {
         throw new Error('Excursion non trouvée ou non disponible');
+      }
+
+      // Double vérification atomique dans la transaction (protège contre les requêtes simultanées / double-clic)
+      const duplicateInTx = await tx.reservation.findFirst({
+        where: {
+          utilisateur_id: req.user.id,
+          excursion_id: excursionId,
+          statut: { not: 'annulée' }
+        },
+        include: {
+          billets: {
+            select: { id: true, numero_place: true, code_unique: true, statut: true },
+            orderBy: { numero_place: 'asc' }
+          }
+        }
+      });
+
+      if (duplicateInTx) {
+        const dupErr = new Error(`Vous avez déjà une réservation confirmée (#${duplicateInTx.id}) pour cette excursion.`);
+        dupErr.code = 'ALREADY_BOOKED';
+        dupErr.existingReservation = duplicateInTx;
+        throw dupErr;
       }
 
       if (excursion.nb_places_restantes < placesDemandees) {
@@ -327,6 +373,13 @@ const createReservation = async (req, res) => {
       excursion: resultat.reservation.excursion
     });
   } catch (error) {
+    if (error.code === 'ALREADY_BOOKED') {
+      return res.status(409).json({
+        code: 'ALREADY_BOOKED',
+        erreur: error.message,
+        reservation: error.existingReservation || null
+      });
+    }
     if (error.code === 'NOT_ENOUGH_PLACES') {
       return res.status(409).json({ erreur: 'Plus assez de places disponibles' });
     }

@@ -94,8 +94,13 @@ export default function ExcursionCard({ excursion }) {
   const fallbackPhoto = getExcursionFallbackPhoto(excursion.type);
   const photoSrc = resolveAssetUrl(excursion.photo) || fallbackPhoto;
 
+  const excursionHref = `/excursions/${excursion.id || excursion.excursion_id}`;
+
   return (
-    <div className="bg-white rounded-2xl overflow-hidden border border-slate-200/80 shadow-xs hover:shadow-xl hover:-translate-y-1 transition-all duration-300 flex flex-col group">
+    <Link
+      to={excursionHref}
+      className="bg-white rounded-2xl overflow-hidden border border-slate-200/80 shadow-xs hover:shadow-xl hover:-translate-y-1 hover:border-brand-300/80 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 transition-all duration-300 flex flex-col group cursor-pointer"
+    >
       {/* Image container */}
       <div className="relative h-48 sm:h-52 overflow-hidden bg-slate-100">
         <img
@@ -231,7 +236,7 @@ export default function ExcursionCard({ excursion }) {
           </div>
         </div>
 
-        {/* Footer price & CTA */}
+        {/* Footer price */}
         <div className="pt-3 border-t border-slate-100 flex items-center justify-between mt-1">
           <div>
             <span className="text-[10px] text-slate-400 uppercase font-semibold block">Prix / pers.</span>
@@ -240,15 +245,9 @@ export default function ExcursionCard({ excursion }) {
             </span>
           </div>
 
-          <Link
-            to={`/excursions/${excursion.id || excursion.excursion_id}`}
-            className="inline-flex items-center gap-1.5 bg-brand-50 hover:bg-brand-600 text-brand-700 hover:text-white font-semibold text-xs px-3.5 py-2 rounded-xl transition-all duration-200"
-          >
-            <span>Détails</span>
-            <ArrowRight className="w-3.5 h-3.5" />
-          </Link>
+          <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-brand-600 group-hover:translate-x-1 transition-all duration-200 shrink-0" />
         </div>
       </div>
-    </div>
+    </Link>
   );
 }

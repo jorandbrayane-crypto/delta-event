@@ -138,7 +138,29 @@ const getExcursionById = async (req, res) => {
       return res.status(404).json({ erreur: 'Excursion non trouvée' });
     }
 
-    return res.status(200).json(excursion);
+    // Si l'utilisateur est connecté, récupérer sa réservation active éventuelle sur cette excursion
+    let maReservation = null;
+    if (req.user?.id) {
+      maReservation = await prisma.reservation.findFirst({
+        where: {
+          utilisateur_id: req.user.id,
+          excursion_id: id,
+          statut: { not: 'annulée' }
+        },
+        include: {
+          billets: {
+            select: { id: true, numero_place: true, code_unique: true, statut: true, date_scan: true },
+            orderBy: { numero_place: 'asc' }
+          }
+        },
+        orderBy: { created_at: 'desc' }
+      });
+    }
+
+    return res.status(200).json({
+      ...excursion,
+      ma_reservation: maReservation
+    });
   } catch (error) {
     console.error('Erreur getExcursionById:', error);
     return res.status(500).json({ erreur: 'Erreur lors de la récupération de l’excursion' });

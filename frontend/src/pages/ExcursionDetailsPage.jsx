@@ -5,7 +5,7 @@ import {
   MapPin, Calendar, Clock, Star, Users, ArrowLeft, ShieldCheck,
   CheckCircle, AlertCircle, MessageSquare, Send, Sparkles, AlertTriangle,
   Bus, Utensils, Backpack, Navigation, XCircle, Smartphone,
-  Mountain, Landmark, Trees
+  Mountain, Landmark, Trees, QrCode, Receipt, ArrowRight
 } from 'lucide-react';
 import {
   API_ORIGIN,
@@ -59,7 +59,7 @@ export default function ExcursionDetailsPage() {
 
   useEffect(() => {
     loadData();
-  }, [id]);
+  }, [id, user?.id]);
 
   // Synchronisation temps réel des places restantes sur cette excursion
   useEffect(() => {
@@ -97,19 +97,36 @@ export default function ExcursionDetailsPage() {
       navigate('/connexion');
       return;
     }
+    if (existingReservation) {
+      setBookingError('Vous avez déjà une réservation confirmée pour cette excursion.');
+      return;
+    }
     setBookingError('');
     setPaymentModalOpen(true);
   };
 
   // Exécuté par MobileMoneyModal après l'animation USSD Push (4s)
   const handleMobileMoneyConfirm = async ({ mode_paiement, telephone_paiement }) => {
-    const res = await createReservation({
-      excursion_id: parseInt(id, 10),
-      nb_places: parseInt(nbPlaces, 10),
-      mode_paiement,
-      telephone_paiement
-    });
-    return res;
+    try {
+      const res = await createReservation({
+        excursion_id: parseInt(id, 10),
+        nb_places: parseInt(nbPlaces, 10),
+        mode_paiement,
+        telephone_paiement
+      });
+      return res;
+    } catch (err) {
+      if (err?.data?.code === 'ALREADY_BOOKED') {
+        if (err.data.reservation) {
+          setExcursion((prev) => (prev ? { ...prev, ma_reservation: err.data.reservation } : prev));
+        } else {
+          loadData();
+        }
+        setPaymentModalOpen(false);
+        setBookingError(err.message || 'Vous avez déjà réservé cette excursion.');
+      }
+      throw err;
+    }
   };
 
   const handleMobileMoneySuccess = (res) => {
@@ -185,8 +202,15 @@ export default function ExcursionDetailsPage() {
   const isComplet = placesRestantes <= 0;
   const totalAmount = (excursion.prix || 0) * nbPlaces;
 
-  // Check if current user has already booked this excursion
-  const userHasBooked = isLoggedIn && excursion.reservations?.some(r => r.utilisateur_id === user?.id && r.statut !== 'annulée');
+  // Vérifier si l'utilisateur connecté possède déjà une réservation active sur cette excursion
+  const existingReservation = isLoggedIn
+    ? excursion.ma_reservation ||
+      excursion.reservations?.find(
+        (r) => Number(r.utilisateur_id) === Number(user?.id) && r.statut !== 'annulée'
+      ) ||
+      null
+    : null;
+  const userHasBooked = Boolean(existingReservation);
   const userHasReviewed = isLoggedIn && excursion.avis?.some(a => a.utilisateur_id === user?.id);
 
   return (
@@ -597,7 +621,7 @@ export default function ExcursionDetailsPage() {
               </div>
             </div>
 
-            {/* Booking Form */}
+            {/* Booking Form ou Réservation existante */}
             {bookingSuccess ? (
               <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-5 text-center space-y-3">
                 <CheckCircle className="w-10 h-10 text-emerald-600 mx-auto" />
@@ -613,6 +637,102 @@ export default function ExcursionDetailsPage() {
                     Voir dans mes réservations →
                   </Link>
                 </div>
+              </div>
+            ) : existingReservation ? (
+              <div className="bg-emerald-50/90 border border-emerald-200 rounded-2xl p-5 space-y-4">
+                <div className="flex items-start gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0 shadow-xs">
+                    <CheckCircle className="w-5 h-5" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <span className="inline-block text-[10px] font-extrabold uppercase tracking-wider text-emerald-700">
+                      Réservation existante
+                    </span>
+                    <h3 className="font-extrabold text-sm text-slate-900 leading-snug">
+                      Vous êtes déjà inscrit à cette excursion
+                    </h3>
+                  </div>
+                </div>
+
+                <div className="bg-white rounded-xl p-3.5 border border-emerald-200/80 space-y-2 text-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-slate-500">N° de réservation</span>
+                    <span className="font-mono font-extrabold text-slate-900">#{existingReservation.id}</span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-slate-500">Statut</span>
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 capitalize">
+                      {existingReservation.statut || 'confirmée'}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-slate-500">Places réservées</span>
+                    <span className="font-bold text-slate-900">
+                      {existingReservation.nb_places} place{existingReservation.nb_places > 1 ? 's' : ''}
+                    </span>
+                  </div>
+                  {existingReservation.montant_total !== undefined && (
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-slate-500">Montant total</span>
+                      <span className="font-extrabold text-brand-700">
+                        {Number(existingReservation.montant_total).toLocaleString('fr-FR')} FCFA
+                      </span>
+                    </div>
+                  )}
+                  {existingReservation.statut_paiement && (
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-slate-500">Paiement</span>
+                      <span className={`font-bold ${
+                        existingReservation.statut_paiement === 'payé' ? 'text-emerald-700' : 'text-amber-700'
+                      }`}>
+                        {existingReservation.statut_paiement === 'payé'
+                          ? `Payé${existingReservation.mode_paiement ? ` · ${existingReservation.mode_paiement}` : ''}`
+                          : 'En attente de règlement'}
+                      </span>
+                    </div>
+                  )}
+                  {existingReservation.reference_transaction && (
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-slate-500">Référence</span>
+                      <span className="font-mono text-[11px] font-bold text-slate-700">
+                        {existingReservation.reference_transaction}
+                      </span>
+                    </div>
+                  )}
+                  {Array.isArray(existingReservation.billets) && existingReservation.billets.length > 0 && (
+                    <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2 text-emerald-700 font-bold">
+                      <span className="inline-flex items-center gap-1.5">
+                        <QrCode className="w-3.5 h-3.5" />
+                        Billets QR individuels
+                      </span>
+                      <span>
+                        {existingReservation.billets.length} prêt{existingReservation.billets.length > 1 ? 's' : ''}
+                      </span>
+                    </div>
+                  )}
+                </div>
+
+                <div className="space-y-2">
+                  <Link
+                    to={`/confirmation-paiement/${existingReservation.id}`}
+                    className="w-full inline-flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs py-3 px-4 rounded-xl shadow-md transition"
+                  >
+                    <QrCode className="w-4 h-4" />
+                    <span>Voir mon reçu &amp; billets QR</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </Link>
+                  <Link
+                    to="/mes-reservations"
+                    className="w-full inline-flex items-center justify-center gap-2 bg-white hover:bg-slate-50 text-slate-800 border border-slate-200 font-bold text-xs py-2.5 px-4 rounded-xl transition"
+                  >
+                    <Receipt className="w-3.5 h-3.5 text-brand-600" />
+                    <span>Gérer dans mes réservations</span>
+                  </Link>
+                </div>
+
+                <p className="text-[11px] text-center text-slate-500 leading-relaxed">
+                  Un même compte ne peut détenir qu&apos;une seule réservation active par excursion.
+                </p>
               </div>
             ) : excursion.statut === 'annule' ? (
               <div className="bg-red-50 border border-red-200 rounded-2xl p-4 text-center text-xs text-red-700 font-medium">
