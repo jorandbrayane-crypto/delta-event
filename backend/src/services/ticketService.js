@@ -310,6 +310,44 @@ const generateTicketQrPngBuffer = async (codeUnique, frontendBaseUrl = null) => 
 };
 
 /**
+ * Construit en mémoire les données des N billets individuels à insérer pour une réservation.
+ */
+const buildBilletsDataForReservation = (reservation, existingPlaces = new Set()) => {
+  if (!reservation || !reservation.id) return [];
+
+  const targetCount = Math.max(1, Number(reservation.nb_places || 1));
+  const defaultStatus = reservation.statut === 'annulée' ? 'annulé' : 'valide';
+  const rows = [];
+
+  for (let place = 1; place <= targetCount; place++) {
+    if (existingPlaces.has(place)) continue;
+    rows.push({
+      reservation_id: reservation.id,
+      numero_place: place,
+      code_unique: generateTicketCode(
+        reservation.id,
+        place,
+        reservation.date_paiement || reservation.created_at
+      ),
+      statut: defaultStatus
+    });
+  }
+
+  return rows;
+};
+
+/**
+ * Insère en une seule requête SQL (createMany) tous les billets d'une réservation nouvellement créée.
+ * Réduit drastiquement le nombre d'allers-retours réseau dans les transactions Prisma.
+ */
+const createBilletsForNewReservation = async (reservation, db = prisma) => {
+  const rows = buildBilletsDataForReservation(reservation);
+  if (rows.length === 0) return [];
+  await db.billet.createMany({ data: rows });
+  return rows;
+};
+
+/**
  * Crée les N billets individuels (1 par participant) pour une réservation si absents.
  * Totalement idempotent (compatible transactions Prisma et backfill de réservations existantes).
  */
@@ -327,24 +365,19 @@ const ensureBilletsForReservation = async (reservation, db = prisma) => {
   }
 
   const existingPlaces = new Set(existing.map((b) => b.numero_place));
-  const defaultStatus = reservation.statut === 'annulée' ? 'annulé' : 'valide';
-  const created = [];
+  const missingRows = buildBilletsDataForReservation(reservation, existingPlaces);
 
-  for (let place = 1; place <= targetCount; place++) {
-    if (existingPlaces.has(place)) continue;
-    const codeUnique = generateTicketCode(reservation.id, place, reservation.date_paiement || reservation.created_at);
-    const billet = await db.billet.create({
-      data: {
-        reservation_id: reservation.id,
-        numero_place: place,
-        code_unique: codeUnique,
-        statut: defaultStatus
-      }
+  if (missingRows.length > 0) {
+    await db.billet.createMany({
+      data: missingRows,
+      skipDuplicates: true
     });
-    created.push(billet);
   }
 
-  return [...existing, ...created].sort((a, b) => a.numero_place - b.numero_place);
+  return db.billet.findMany({
+    where: { reservation_id: reservation.id },
+    orderBy: { numero_place: 'asc' }
+  });
 };
 
 module.exports = {
@@ -352,5 +385,7 @@ module.exports = {
   extractTicketCode,
   buildTicketVerifyUrl,
   generateTicketQrPngBuffer,
+  buildBilletsDataForReservation,
+  createBilletsForNewReservation,
   ensureBilletsForReservation
 };

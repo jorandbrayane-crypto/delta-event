@@ -743,8 +743,10 @@ const updateReservationStatus = async (req, res) => {
       // Si passage de annulée -> confirmée : on vérifie et décrémente
       if (reservation.statut === 'annulée' && statut === 'confirmée') {
         const exc = await tx.excursion.findUnique({ where: { id: reservation.excursion_id } });
-        if (exc.nb_places_restantes < reservation.nb_places) {
-          throw new Error('Plus assez de places disponibles pour reconfirmer cette réservation.');
+        if (!exc || exc.nb_places_restantes < reservation.nb_places) {
+          const placesErr = new Error('Plus assez de places disponibles pour reconfirmer cette réservation.');
+          placesErr.code = 'NOT_ENOUGH_PLACES';
+          throw placesErr;
         }
         excResult = await tx.excursion.update({
           where: { id: reservation.excursion_id },
@@ -795,8 +797,11 @@ const updateReservationStatus = async (req, res) => {
 
     return res.status(200).json({ message: `Réservation passée en "${statut}".` });
   } catch (error) {
+    if (error.code === 'NOT_ENOUGH_PLACES') {
+      return res.status(409).json({ erreur: error.message });
+    }
     console.error('Erreur admin updateReservationStatus:', error);
-    return res.status(400).json({ erreur: error.message || 'Erreur lors de la mise à jour de la réservation.' });
+    return res.status(500).json({ erreur: 'Erreur lors de la mise à jour de la réservation.' });
   }
 };
 

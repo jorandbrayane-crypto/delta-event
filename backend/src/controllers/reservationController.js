@@ -7,6 +7,7 @@ const { sendNotification, emitStockUpdated, emitDashboardUpdated } = require('..
 const { sendReservationConfirmationEmail } = require('../services/emailService');
 const { generateInvoicePdfBuffer } = require('../services/invoiceService');
 const {
+  createBilletsForNewReservation,
   ensureBilletsForReservation,
   extractTicketCode,
   generateTicketQrPngBuffer
@@ -202,118 +203,186 @@ const createReservation = async (req, res) => {
       paymentInfo = paymentResult;
     }
 
-    // Transaction atomique pour garantir la cohérence des places restantes
-    const resultat = await prisma.$transaction(async (tx) => {
-      const excursion = await tx.excursion.findUnique({
-        where: { id: excursionId },
-        include: {
-          organisateur: {
-            include: { utilisateur: true }
+    // Transaction atomique allégée pour garantir la cohérence des places restantes et la création en lot des billets
+    const txResult = await prisma.$transaction(
+      async (tx) => {
+        const excursion = await tx.excursion.findUnique({
+          where: { id: excursionId },
+          select: {
+            id: true,
+            slug: true,
+            titre: true,
+            prix: true,
+            statut: true,
+            nb_places_total: true,
+            nb_places_restantes: true,
+            organisateur_id: true
           }
+        });
+
+        if (!excursion || excursion.statut !== 'actif') {
+          const notFoundErr = new Error('Excursion non trouvée ou non disponible');
+          notFoundErr.code = 'EXCURSION_UNAVAILABLE';
+          throw notFoundErr;
         }
-      });
 
-      if (!excursion || excursion.statut !== 'actif') {
-        throw new Error('Excursion non trouvée ou non disponible');
-      }
-
-      // Double vérification atomique dans la transaction (protège contre les requêtes simultanées / double-clic)
-      const duplicateInTx = await tx.reservation.findFirst({
-        where: {
-          utilisateur_id: req.user.id,
-          excursion_id: excursionId,
-          statut: { not: 'annulée' }
-        },
-        include: {
-          billets: {
-            select: { id: true, numero_place: true, code_unique: true, statut: true },
-            orderBy: { numero_place: 'asc' }
-          }
-        }
-      });
-
-      if (duplicateInTx) {
-        const dupErr = new Error(`Vous avez déjà une réservation confirmée (#${duplicateInTx.id}) pour cette excursion.`);
-        dupErr.code = 'ALREADY_BOOKED';
-        dupErr.existingReservation = duplicateInTx;
-        throw dupErr;
-      }
-
-      if (excursion.nb_places_restantes < placesDemandees) {
-        const error = new Error('Plus assez de places disponibles');
-        error.code = 'NOT_ENOUGH_PLACES';
-        throw error;
-      }
-
-      const montantTotal = excursion.prix * placesDemandees;
-
-      // Décrémenter les places
-      const updatedExcursion = await tx.excursion.update({
-        where: { id: excursionId },
-        data: {
-          nb_places_restantes: excursion.nb_places_restantes - placesDemandees
-        }
-      });
-
-      // Créer la réservation (statut_paiement = "payé" si Mobile Money validé)
-      const reservation = await tx.reservation.create({
-        data: {
-          utilisateur_id: req.user.id,
-          excursion_id: excursionId,
-          nb_places: placesDemandees,
-          montant_total: montantTotal,
-          statut: 'confirmée',
-          statut_paiement: paymentInfo ? 'payé' : 'en_attente',
-          mode_paiement: paymentInfo ? paymentInfo.modePaiement : null,
-          telephone_paiement: paymentInfo ? paymentInfo.telephone : null,
-          reference_transaction: paymentInfo ? paymentInfo.reference : null,
-          date_paiement: paymentInfo ? paymentInfo.datePaiement : null
-        },
-        include: {
-          utilisateur: {
-            select: { id: true, nom: true, prenom: true, email: true, telephone: true }
+        // Double vérification atomique dans la transaction (protège contre les requêtes simultanées / double-clic)
+        const duplicateInTx = await tx.reservation.findFirst({
+          where: {
+            utilisateur_id: req.user.id,
+            excursion_id: excursionId,
+            statut: { not: 'annulée' }
           },
-          excursion: {
-            include: {
-              organisateur: {
-                select: { id: true, nom_structure: true, note_moyenne: true }
+          select: { id: true }
+        });
+
+        if (duplicateInTx) {
+          const dupErr = new Error(`Vous avez déjà une réservation confirmée (#${duplicateInTx.id}) pour cette excursion.`);
+          dupErr.code = 'ALREADY_BOOKED';
+          dupErr.existingReservationId = duplicateInTx.id;
+          throw dupErr;
+        }
+
+        if (excursion.nb_places_restantes < placesDemandees) {
+          const error = new Error('Plus assez de places disponibles');
+          error.code = 'NOT_ENOUGH_PLACES';
+          throw error;
+        }
+
+        const montantTotal = excursion.prix * placesDemandees;
+
+        // Décrément atomique des places avec garde-fou anti-surréservation
+        const updatedExcursion = await tx.excursion.update({
+          where: { id: excursionId },
+          data: {
+            nb_places_restantes: { decrement: placesDemandees }
+          },
+          select: {
+            id: true,
+            slug: true,
+            nb_places_total: true,
+            nb_places_restantes: true,
+            statut: true
+          }
+        });
+
+        if (updatedExcursion.nb_places_restantes < 0) {
+          const error = new Error('Plus assez de places disponibles');
+          error.code = 'NOT_ENOUGH_PLACES';
+          throw error;
+        }
+
+        // Créer la réservation (statut_paiement = "payé" si Mobile Money validé) sans jointures lourdes dans la transaction
+        const createdReservation = await tx.reservation.create({
+          data: {
+            utilisateur_id: req.user.id,
+            excursion_id: excursionId,
+            nb_places: placesDemandees,
+            montant_total: montantTotal,
+            statut: 'confirmée',
+            statut_paiement: paymentInfo ? 'payé' : 'en_attente',
+            mode_paiement: paymentInfo ? paymentInfo.modePaiement : null,
+            telephone_paiement: paymentInfo ? paymentInfo.telephone : null,
+            reference_transaction: paymentInfo ? paymentInfo.reference : null,
+            date_paiement: paymentInfo ? paymentInfo.datePaiement : null
+          },
+          select: {
+            id: true,
+            nb_places: true,
+            statut: true,
+            statut_paiement: true,
+            mode_paiement: true,
+            telephone_paiement: true,
+            reference_transaction: true,
+            date_paiement: true,
+            created_at: true
+          }
+        });
+
+        // Insérer en une seule requête SQL (createMany) les N billets QR individuels dans la même transaction atomique
+        await createBilletsForNewReservation(createdReservation, tx);
+
+        return {
+          reservationId: createdReservation.id,
+          updatedExcursion,
+          montantTotal,
+          excursionTitre: excursion.titre,
+          organisateurId: excursion.organisateur_id
+        };
+      },
+      { maxWait: 10000, timeout: 20000 }
+    );
+
+    // Hydratation complète hors transaction (évite les jointures multiples dans la fenêtre de verrouillage SQL)
+    const fullReservation = await prisma.reservation.findUnique({
+      where: { id: txResult.reservationId },
+      include: {
+        utilisateur: {
+          select: { id: true, nom: true, prenom: true, email: true, telephone: true }
+        },
+        billets: {
+          orderBy: { numero_place: 'asc' }
+        },
+        excursion: {
+          include: {
+            organisateur: {
+              select: {
+                id: true,
+                slug: true,
+                utilisateur_id: true,
+                nom_structure: true,
+                note_moyenne: true
               }
             }
           }
         }
-      });
-
-      // Générer 1 billet QR unique par participant dans la même transaction atomique
-      const billets = await ensureBilletsForReservation(reservation, tx);
-      reservation.billets = billets;
-
-      return { reservation, excursion, updatedExcursion, montantTotal, billets };
+      }
     });
+
+    const organizerUserId = fullReservation?.excursion?.organisateur?.utilisateur_id || null;
+    const publicOrganisateur = fullReservation?.excursion?.organisateur
+      ? {
+          id: fullReservation.excursion.organisateur.id,
+          slug: fullReservation.excursion.organisateur.slug,
+          nom_structure: fullReservation.excursion.organisateur.nom_structure,
+          note_moyenne: fullReservation.excursion.organisateur.note_moyenne
+        }
+      : null;
+
+    const publicExcursion = fullReservation?.excursion
+      ? { ...fullReservation.excursion, organisateur: publicOrganisateur }
+      : null;
+    const publicReservation = fullReservation
+      ? { ...fullReservation, excursion: publicExcursion }
+      : null;
+
+    const billets = fullReservation?.billets || [];
+    const excursionTitre = publicExcursion?.titre || txResult.excursionTitre;
 
     // Mise à jour en temps réel du stock (catalogue & fiche) et des tableaux de bord (Admin & Organisateur)
     emitStockUpdated({
-      excursionId: resultat.updatedExcursion.id,
-      excursionSlug: resultat.updatedExcursion.slug,
-      nb_places_restantes: resultat.updatedExcursion.nb_places_restantes,
-      nb_places_total: resultat.updatedExcursion.nb_places_total,
-      statut: resultat.updatedExcursion.statut,
+      excursionId: txResult.updatedExcursion.id,
+      excursionSlug: txResult.updatedExcursion.slug,
+      nb_places_restantes: txResult.updatedExcursion.nb_places_restantes,
+      nb_places_total: txResult.updatedExcursion.nb_places_total,
+      statut: txResult.updatedExcursion.statut,
       reason: 'reservation_created'
     });
 
     emitDashboardUpdated(
       {
         type: 'reservation_created',
-        message: `Nouvelle réservation${paymentInfo ? ' payée (' + paymentInfo.modePaiement + ')' : ''} : ${req.user.prenom} ${req.user.nom} — ${placesDemandees} place(s) sur "${resultat.excursion.titre}" (+${resultat.montantTotal.toLocaleString('fr-FR')} FCFA)`,
-        reservationId: resultat.reservation.id,
-        excursionId: resultat.updatedExcursion.id,
-        montant: resultat.montantTotal,
+        message: `Nouvelle réservation${paymentInfo ? ' payée (' + paymentInfo.modePaiement + ')' : ''} : ${req.user.prenom} ${req.user.nom} — ${placesDemandees} place(s) sur "${excursionTitre}" (+${txResult.montantTotal.toLocaleString('fr-FR')} FCFA)`,
+        reservationId: txResult.reservationId,
+        excursionId: txResult.updatedExcursion.id,
+        montant: txResult.montantTotal,
         nb_places: placesDemandees,
-        nb_places_restantes: resultat.updatedExcursion.nb_places_restantes,
+        nb_places_restantes: txResult.updatedExcursion.nb_places_restantes,
         statut: 'confirmée',
-        statut_paiement: resultat.reservation.statut_paiement,
+        statut_paiement: publicReservation?.statut_paiement || (paymentInfo ? 'payé' : 'en_attente'),
         mode_paiement: paymentInfo?.modePaiement || null
       },
-      resultat.excursion.organisateur_id
+      txResult.organisateurId
     );
 
     // Envoyer les notifications (in-app + email SF-18 avec facture PDF en pièce jointe)
@@ -323,37 +392,37 @@ const createReservation = async (req, res) => {
 
     await sendNotification({
       userId: req.user.id,
-      message: `Votre réservation pour "${resultat.excursion.titre}" (${placesDemandees} place(s)) est confirmée ! Montant : ${resultat.montantTotal.toLocaleString('fr-FR')} FCFA.${paySuffix}`,
+      message: `Votre réservation pour "${excursionTitre}" (${placesDemandees} place(s)) est confirmée ! Montant : ${txResult.montantTotal.toLocaleString('fr-FR')} FCFA.${paySuffix}`,
       type: 'confirmation'
     });
 
     let emailResult = { sent: false, mode: 'none' };
-    if (req.user.email) {
+    if (req.user.email && publicReservation) {
       const originUrl = req.headers.origin || null;
       const apiBaseUrl = resolveApiBaseFromReq(req);
       try {
         let pdfBuffer = null;
         try {
-          pdfBuffer = await generateInvoicePdfBuffer(resultat.reservation, originUrl);
+          pdfBuffer = await generateInvoicePdfBuffer(publicReservation, originUrl);
         } catch (pdfErr) {
           console.error('Erreur génération PDF email:', pdfErr.message);
         }
-        const pdfDownloadUrl = buildSignedInvoicePdfUrl(apiBaseUrl, resultat.reservation.id, req.user.id);
+        const pdfDownloadUrl = buildSignedInvoicePdfUrl(apiBaseUrl, publicReservation.id, req.user.id);
         emailResult = await sendReservationConfirmationEmail({
           to: req.user.email,
           prenom: req.user.prenom,
           nom: req.user.nom,
-          excursion: resultat.excursion,
+          excursion: publicExcursion,
           nbPlaces: placesDemandees,
-          montantTotal: resultat.montantTotal,
-          reservationId: resultat.reservation.id,
+          montantTotal: txResult.montantTotal,
+          reservationId: publicReservation.id,
           modePaiement: paymentInfo?.modePaiement || null,
           telephonePaiement: paymentInfo?.telephone || null,
           referenceTransaction: paymentInfo?.reference || null,
-          datePaiement: paymentInfo?.datePaiement || resultat.reservation.created_at,
+          datePaiement: paymentInfo?.datePaiement || publicReservation.created_at,
           pdfBuffer,
           pdfDownloadUrl,
-          billets: resultat.billets,
+          billets,
           frontendUrl: originUrl,
           apiBaseUrl
         });
@@ -363,45 +432,66 @@ const createReservation = async (req, res) => {
       }
     }
 
-    if (resultat.excursion.organisateur && resultat.excursion.organisateur.utilisateur_id) {
+    if (organizerUserId) {
       await sendNotification({
-        userId: resultat.excursion.organisateur.utilisateur_id,
-        message: `Nouvelle réservation${paymentInfo ? ' payée (' + paymentInfo.modePaiement + ')' : ''} : ${req.user.prenom} ${req.user.nom} a réservé ${placesDemandees} place(s) pour "${resultat.excursion.titre}".`,
+        userId: organizerUserId,
+        message: `Nouvelle réservation${paymentInfo ? ' payée (' + paymentInfo.modePaiement + ')' : ''} : ${req.user.prenom} ${req.user.nom} a réservé ${placesDemandees} place(s) pour "${excursionTitre}".`,
         type: 'info'
       });
     }
 
     return res.status(201).json({
-      reservation_id: resultat.reservation.id,
+      reservation_id: txResult.reservationId,
       statut: 'confirmée',
-      statut_paiement: resultat.reservation.statut_paiement,
-      mode_paiement: resultat.reservation.mode_paiement,
-      telephone_paiement: resultat.reservation.telephone_paiement,
-      reference_transaction: resultat.reservation.reference_transaction,
-      date_paiement: resultat.reservation.date_paiement,
-      montant_total: resultat.montantTotal,
-      nb_places_restantes: resultat.updatedExcursion.nb_places_restantes,
-      billets: resultat.billets,
+      statut_paiement: publicReservation?.statut_paiement || (paymentInfo ? 'payé' : 'en_attente'),
+      mode_paiement: publicReservation?.mode_paiement || null,
+      telephone_paiement: publicReservation?.telephone_paiement || null,
+      reference_transaction: publicReservation?.reference_transaction || null,
+      date_paiement: publicReservation?.date_paiement || null,
+      montant_total: txResult.montantTotal,
+      nb_places_restantes: txResult.updatedExcursion.nb_places_restantes,
+      billets,
       emailSent: Boolean(emailResult?.sent),
       emailMode: emailResult?.mode || 'none',
       emailTo: req.user.email || null,
       emailError: emailResult?.error || null,
-      reservation: resultat.reservation,
-      excursion: resultat.reservation.excursion
+      reservation: publicReservation,
+      excursion: publicExcursion
     });
   } catch (error) {
     if (error.code === 'ALREADY_BOOKED') {
+      let existingReservation = error.existingReservation || null;
+      if (!existingReservation && error.existingReservationId) {
+        try {
+          existingReservation = await prisma.reservation.findUnique({
+            where: { id: error.existingReservationId },
+            include: {
+              billets: {
+                select: { id: true, numero_place: true, code_unique: true, statut: true },
+                orderBy: { numero_place: 'asc' }
+              }
+            }
+          });
+        } catch (_) {
+          existingReservation = null;
+        }
+      }
       return res.status(409).json({
         code: 'ALREADY_BOOKED',
         erreur: error.message,
-        reservation: error.existingReservation || null
+        reservation: existingReservation
       });
     }
     if (error.code === 'NOT_ENOUGH_PLACES') {
       return res.status(409).json({ erreur: 'Plus assez de places disponibles' });
     }
+    if (error.code === 'EXCURSION_UNAVAILABLE') {
+      return res.status(404).json({ erreur: 'Excursion non trouvée ou non disponible' });
+    }
     console.error('Erreur createReservation:', error);
-    return res.status(500).json({ erreur: error.message || 'Erreur lors de la réservation' });
+    return res.status(500).json({
+      erreur: 'Le serveur met plus de temps que prévu à valider la réservation. Veuillez réessayer dans quelques instants.'
+    });
   }
 };
 
@@ -819,29 +909,32 @@ const cancelReservation = async (req, res) => {
     const wasPaid = reservation.statut_paiement === 'payé';
 
     // Transaction pour réincrémenter les places et invalider les billets QR associés
-    const updatedExcursion = await prisma.$transaction(async (tx) => {
-      await tx.reservation.update({
-        where: { id },
-        data: {
-          statut: 'annulée',
-          ...(wasPaid ? { statut_paiement: 'remboursé' } : {})
-        }
-      });
-
-      await tx.billet.updateMany({
-        where: { reservation_id: id },
-        data: { statut: 'annulé' }
-      });
-
-      return tx.excursion.update({
-        where: { id: reservation.excursion_id },
-        data: {
-          nb_places_restantes: {
-            increment: reservation.nb_places
+    const updatedExcursion = await prisma.$transaction(
+      async (tx) => {
+        await tx.reservation.update({
+          where: { id },
+          data: {
+            statut: 'annulée',
+            ...(wasPaid ? { statut_paiement: 'remboursé' } : {})
           }
-        }
-      });
-    });
+        });
+
+        await tx.billet.updateMany({
+          where: { reservation_id: id },
+          data: { statut: 'annulé' }
+        });
+
+        return tx.excursion.update({
+          where: { id: reservation.excursion_id },
+          data: {
+            nb_places_restantes: {
+              increment: reservation.nb_places
+            }
+          }
+        });
+      },
+      { maxWait: 10000, timeout: 20000 }
+    );
 
     // Mise à jour temps réel du stock et des tableaux de bord Admin & Organisateur
     emitStockUpdated({
